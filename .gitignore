@@ -1,0 +1,9 @@
+# Driving logs are private
+logs/
+*.csv
+*.raw
+!tests/**/*.csv
+!tests/**/*.raw
+
+__pycache__/
+.venv/

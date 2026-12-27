@@ -1,0 +1,119 @@
+# Design
+
+7free logs engine and transmission data from a 2002 Ford F-250 7.3L diesel. It
+only reads. Reading means sending a request, so the design is mostly about
+controlling what gets sent.
+
+**Status: design only. Not ready for use on a vehicle.**
+
+## Shape
+
+    allowlist (in code) -> send() -> serial port -> adapter -> truck
+                                          |
+    CSV <- decode + check <- reply  <-----+--> raw log (every byte, both ways)
+
+One Python file under 300 lines, one thread, one dependency (pyserial, pinned
+by hash). No network code, config file or plugins.
+
+## The send path
+
+`send(header, command)` is the only function that writes to the port.
+
+1. **Exact match.** The pair must be in a constant table in the source. No
+   prefixes, patterns or case changes. An empty command never matches.
+2. **Header check.** The adapter must have confirmed that header. A read cannot
+   go out under the wrong one.
+3. **Wait for the prompt.** An ELM327 is interrupted by characters sent while it
+   is busy, so nothing is sent before `>` arrives.
+4. **Echo check.** The command goes out *without* its carriage return. The
+   adapter echoes each character. Only if the echo matches exactly is the
+   carriage return sent.
+
+Step 4 matters because of the neighbours of a read request. If `221434` lost its
+first two characters it would become `1434`, a "clear codes" service. The ELM327
+acts only on a carriage return, and drops an unfinished line after about 20
+seconds.
+
+Any failure in steps 1 to 4: log it, send nothing more, exit with an error.
+
+After a failed echo, a fragment may remain in the adapter. The first command of
+every run is an `AT` command, whose letters are not valid hex, so a leftover
+fragment turns it into an error rather than a request.
+
+## What may be sent
+
+Setup, in this order:
+
+| Command | Purpose |
+|---|---|
+| `ATZ` | Reset to defaults |
+| `ATM0` | Memory off, so the adapter saves nothing |
+| `ATTP1` | Use J1850 PWM only; never search |
+| `ATH1` | Show header and checksum in replies |
+| `ATSHC410F1` | Header for Ford reads |
+
+Polling: `ATRV` (voltage at the adapter), and with header `C410F1`: `2211B3`,
+`2211B8`, `221674`, `221310`, `221446`, `221434`, `221440`, `221442`, `221445`.
+
+**Every vehicle request is unverified** and used only in simulation for now. A
+constant, `TRUCK_APPROVED = False`, makes the program refuse any port that is not
+a pseudo-terminal. Changing it takes a reviewed commit; there is no flag.
+
+Never to be added: clearing codes, actuator or self tests, memory writes,
+security access, downloads, module reset, or mode 09 (blamed by some owners for
+stalling these trucks; unproven).
+
+## Readings
+
+Each has a name, value, unit, monotonic time, source request and status.
+
+| Status | Meaning |
+|---|---|
+| good | Decoded from the reply to this request |
+| stale | No reply this time. Shows the last good value with its **original** time |
+| invalid | No good value yet, or the reply was malformed or out of range. No value |
+
+A reply counts as good only if all of these hold: the header is from the PCM to
+us, the service byte is `62`, the request is echoed, the length is right, the
+J1850 checksum is correct, and the value is physically possible. The program
+computes the checksum itself, so it also catches damage on the USB side.
+
+## Files written
+
+- **Raw log:** one line per chunk of bytes: monotonic time, direction, hex.
+  Bytes to be sent are logged *before* the write.
+- **CSV:** one row per reading.
+
+Both are flushed after every line. A killed process loses at most the line being
+written. A power cut may lose more, because flushing does not force the disk.
+Times are monotonic, so logs contain no calendar date. Logs stay out of git.
+
+## When something goes wrong
+
+| Event | Response |
+|---|---|
+| No reply, `NO DATA` | Reading becomes stale; carry on |
+| Garbage reply | Reading becomes invalid; carry on |
+| No prompt within 5 s | Exit |
+| Wrong echo, refused command | Exit |
+| Setup command not accepted | Exit |
+| Adapter unplugged | Exit. No reconnect: start it again by hand |
+
+## Testing without a truck
+
+A fake adapter on a pseudo-terminal replays raw logs with their original timing.
+Invented data is labelled SYNTHETIC. The tests cover refused commands, garbage,
+timeouts, unplugging, `kill -9`, damaged echoes and random input to `send()`. A
+sabotage test weakens the guard and checks that the suite then fails. strace
+independently records every write, and those bytes must match both the raw log
+and the allowlist.
+
+## What this cannot prove
+
+- That the PCM answers these requests, or that the formulas are right.
+- That connecting an adapter will not upset the engine. Owners have reported
+  stalls with several scan tools. Hence engine off first, then parked, then
+  driving.
+- That the adapter transmits exactly what it echoes.
+- That leaving pin 13 out of the cable prevents reprogramming. It is a second
+  barrier; the allowlist is the first.

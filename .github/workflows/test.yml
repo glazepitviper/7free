@@ -12,7 +12,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: command -v strace || { sudo apt-get update && sudo apt-get install -y strace; }
+      - run: |
+          command -v strace || { sudo apt-get update && sudo apt-get install -y strace; }
       - run: python3 -m venv .venv
-      - run: .venv/bin/pip install --require-hashes --only-binary :all: -r requirements.txt
+      - run: |
+          .venv/bin/pip install --require-hashes --only-binary :all: -r requirements.txt
       - run: .venv/bin/python -m unittest discover -s tests -v

@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""A fake adapter on a pseudo-terminal. It replays a raw log.
+
+For each ">" line it waits for exactly those bytes. For each "<" line it
+answers with the original delay. A "~" line pulls the plug.
+
+Run by hand:  python tests/fake_adapter.py [raw.log]
+With no file it plays SYNTHETIC (invented) data.
+"""
+import os
+import select
+import sys
+import threading
+import time
+import tty
+
+# SYNTHETIC: invented replies. They have never been seen on a truck.
+SYNTHETIC = {
+    "ATRV": "12.6V",
+    "2211B3": "08",      # gear 4
+    "2211B8": "0014",    # slip 5 rpm
+    "221674": "05A0",    # trans 180 F
+    "221310": "32C8",    # oil 90 C
+    "221446": "036D",    # ICP 499.89 psi
+    "221434": "1A",      # IPR 10.156 %
+    "221440": "0196",    # MAP 14.718 psi
+    "221442": "0196",
+    "221445": "0198",    # EBP 14.79 psi
+}
+SETUP = {"ATZ": "\rELM327 v1.5", "ATM0": "OK", "ATTP1": "OK", "ATH1": "OK",
+         "ATSHC410F1": "OK"}
+
+
+def crc(data):
+    """J1850 checksum by polynomial division (deliberately not the logger's)."""
+    value = int.from_bytes(data, "big") << 8
+    bits = len(data) * 8 + 8
+    value ^= 0xFF << (bits - 8)
+    for shift in range(bits - 9, -1, -1):
+        if value >> (shift + 8) & 1:
+            value ^= 0x11D << shift
+    return value ^ 0xFF
+
+
+def frame(request, data, header="C4F110"):
+    body = bytes.fromhex(header + "62" + request[2:] + data)
+    return (body + bytes([crc(body)])).hex(" ").upper()
+
+
+def exchange(command, answer, delay=0.01):
+    """One full command as log events: (delay, direction, bytes)."""
+    sent = command.encode()
+    return [(0, ">", sent), (0.001, "<", sent), (0, ">", b"\r"),
+            (delay, "<", b"\r" + answer.encode() + b"\r\r>")]
+
+
+def answer_for(command):
+    data = SYNTHETIC[command]
+    return data if command == "ATRV" else frame(command, data)
+
+
+def synthetic(cycles=1, changes=None):
+    """SYNTHETIC session. changes maps (cycle, command) to other events."""
+    events = [event for c, a in SETUP.items() for event in exchange(c, a)]
+    for cycle in range(cycles):
+        for command in SYNTHETIC:
+            normal = exchange(command, answer_for(command))
+            events += (changes or {}).get((cycle, command), normal)
+    return events
+
+
+def load(path):
+    """Read a raw log into events, keeping the original gaps."""
+    events, previous = [], None
+    with open(path, encoding="ascii") as file:
+        for line in file:
+            if line.startswith("#"):
+                continue
+            stamp, direction, rest = line.rstrip("\n").split(" ", 2)
+            if direction not in "<>":
+                continue
+            gap = 0 if previous is None else float(stamp) - previous
+            previous = float(stamp)
+            events.append((gap, direction, bytes.fromhex(rest)))
+    return events
+
+
+class FakeAdapter(threading.Thread):
+    def __init__(self, events):
+        super().__init__(daemon=True)
+        self.events = events
+        self.received = b""
+        self.problem = None
+        self.halt = threading.Event()
+        self.master, self.slave = os.openpty()
+        tty.setraw(self.slave)
+        self.path = os.ttyname(self.slave)
+
+    def run(self):
+        try:
+            for gap, direction, data in self.events:
+                if direction == "~":
+                    time.sleep(gap)
+                    return self.unplug()
+                if direction == "<":
+                    time.sleep(gap)
+                    os.write(self.master, data)
+                elif not self.expect(data):
+                    return
+            self.expect(None)
+        except OSError as error:
+            self.problem = f"port error: {error}"
+
+    def expect(self, wanted):
+        """Collect bytes until they match, differ, or we are told to stop."""
+        got = b""
+        while wanted is None or len(got) < len(wanted):
+            if self.halt.is_set():
+                return False
+            if select.select([self.master], [], [], 0.02)[0]:
+                size = 1024 if wanted is None else len(wanted) - len(got)
+                chunk = os.read(self.master, size)
+                self.received += chunk
+                got += chunk
+        if got != wanted:
+            self.problem = f"expected {wanted!r}, got {got!r}"
+        return got == wanted
+
+    def unplug(self):
+        master, slave, self.master, self.slave = self.master, self.slave, -1, -1
+        os.close(slave)
+        os.close(master)
+
+    def stop(self):
+        self.halt.set()
+        self.join(5)
+        if self.master >= 0:
+            self.unplug()
+
+
+if __name__ == "__main__":
+    print("Replaying a log" if sys.argv[1:] else "SYNTHETIC data")
+    fake = FakeAdapter(load(sys.argv[1]) if sys.argv[1:] else synthetic(1000))
+    print("Port:", fake.path, flush=True)
+    fake.start()
+    try:
+        fake.join()
+    except KeyboardInterrupt:
+        pass
+    print("Received", len(fake.received), "bytes. Problem:", fake.problem)

@@ -4,7 +4,7 @@
 only reads. Reading means sending a request, so the design is mostly about
 controlling what gets sent.
 
-**Status: design only. Not ready for use on a vehicle.**
+**Status: simulated proof of concept. Not ready for use on a vehicle.**
 
 ## Shape
 
@@ -54,6 +54,7 @@ Setup, in this order:
 
 Polling: `ATRV` (voltage at the adapter), and with header `C410F1`: `2211B3`,
 `2211B8`, `221674`, `221310`, `221446`, `221434`, `221440`, `221442`, `221445`.
+The whole list is polled at most twice a second.
 
 **Every vehicle request is unverified** and used only in simulation for now. A
 constant, `TRUCK_APPROVED = False`, makes the program refuse any port that is not
@@ -97,6 +98,7 @@ Times are monotonic, so logs contain no calendar date. Logs stay out of git.
 | No prompt within 5 s | Exit |
 | Wrong echo, refused command | Exit |
 | Setup command not accepted | Exit |
+| Adapter reports a bus fault | Exit: it usually means a wiring problem |
 | Adapter unplugged | Exit. No reconnect: start it again by hand |
 
 ## Testing without a truck

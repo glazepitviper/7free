@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""7free: read-only OBD logger for a 2002 Ford 7.3L diesel. See docs/DESIGN.md.
+
+Everything this program can send is in ALLOWLIST. Only Link.send() writes to
+the port.
+"""
+import argparse
+import csv
+import os
+import re
+import sys
+import time
+from collections import namedtuple
+
+import serial
+
+# While False, only pseudo-terminals (the fake adapter) can be opened. Changing
+# this needs the owner's approval of every vehicle request below.
+TRUCK_APPROVED = False
+
+FORD = "C410F1"  # header for Ford mode 22 reads
+
+SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
+
+ALLOWLIST = frozenset({
+    # (header, command). Adapter commands never reach the vehicle: header "".
+    ("", "ATZ"),
+    ("", "ATM0"),
+    ("", "ATTP1"),
+    ("", "ATH1"),
+    ("", "ATSHC410F1"),
+    ("", "ATRV"),
+    # Vehicle reads. All UNVERIFIED: simulation only.
+    ("C410F1", "2211B3"),
+    ("C410F1", "2211B8"),
+    ("C410F1", "221674"),
+    ("C410F1", "221310"),
+    ("C410F1", "221446"),
+    ("C410F1", "221434"),
+    ("C410F1", "221440"),
+    ("C410F1", "221442"),
+    ("C410F1", "221445"),
+})
+
+Spec = namedtuple("Spec", "name header command size formula unit low high")
+Reading = namedtuple("Reading", "name value unit time source status")
+
+# size = data bytes expected. low/high = outside this is not believable.
+# Every formula is UNVERIFIED on a truck.
+SPECS = (
+    Spec("battery", "", "ATRV", 0, None, "V", 0, 20),
+    Spec("gear", FORD, "2211B3", 1, lambda n: n / 2, "gear", 0, 10),
+    Spec("slip", FORD, "2211B8", 2, lambda n: n / 4, "rpm", 0, 6000),
+    Spec("trans_temp", FORD, "221674", 2, lambda n: n / 8, "F", 0, 400),
+    Spec("oil_temp", FORD, "221310", 2, lambda n: n / 100 - 40, "C", -40, 200),
+    Spec("icp", FORD, "221446", 2, lambda n: n * 0.57, "psi", 0, 5000),
+    Spec("ipr", FORD, "221434", 1, lambda n: n * 0.39063, "%", 0, 100),
+    Spec("map", FORD, "221440", 2, lambda n: n * 0.03625, "psi_abs", 0, 75),
+    Spec("baro", FORD, "221442", 2, lambda n: n * 0.03625, "psi_abs", 5, 20),
+    Spec("ebp", FORD, "221445", 2, lambda n: n * 0.03625, "psi_abs", 0, 75),
+)
+
+ECHO_TIMEOUT = 1.0
+PROMPT_TIMEOUT = 5.0
+QUIET = 0.3          # silence needed before the first command
+MAX_REPLY = 4096
+MIN_CYCLE = 0.5      # do not poll the whole list more often than this
+
+
+class Fatal(Exception):
+    """Stop sending and exit."""
+
+
+class RawLog:
+    """Every byte in both directions, with monotonic times. Flushed per line."""
+
+    def __init__(self, path):
+        self.file = open(path, "x", encoding="ascii", buffering=1)
+
+    def write(self, direction, data):
+        self.file.write(f"{time.monotonic():.6f} {direction} {data.hex()}\n")
+
+    def note(self, text):
+        self.file.write(f"{time.monotonic():.6f} ! {ascii(text)}\n")
+
+
+class Link:
+    """The serial connection. send() holds the only write in this program."""
+
+    def __init__(self, port, raw):
+        self.port = port
+        self.raw = raw
+        self.header = ""     # vehicle header the adapter has confirmed
+        self.ready = False   # True only after a prompt
+        self.dead = False    # latched by any failure
+
+    def fail(self, why):
+        self.dead = True
+        self.raw.note(why)
+        raise Fatal(why)
+
+    def send(self, header, command):
+        """Send one allowlisted command. Return the reply text, or fail."""
+        if type(header) is not str or type(command) is not str:
+            self.fail("REFUSED: not plain text")
+        if (header, command) not in ALLOWLIST:
+            self.fail(f"REFUSED: {(header[:40], command[:40])!r}")
+        if header and header != self.header:
+            self.fail(f"REFUSED: adapter header is {self.header!r}")
+        if self.dead or not self.ready or self.port.in_waiting:
+            self.fail("REFUSED: adapter is not at its prompt")
+        self.ready = False
+        for part in (command.encode("ascii"), b"\r"):
+            self.raw.write(">", part)
+            self.port.write(part)
+            if part != b"\r":
+                self.check_echo(part)
+        return self.read_reply()
+
+    def receive(self, limit):
+        data = self.port.read(limit)
+        if data:
+            self.raw.write("<", data)
+        return data
+
+    def check_echo(self, sent):
+        """The adapter acts only on a carriage return, so a damaged command
+        that is caught here is never carried out."""
+        echo = b""
+        deadline = time.monotonic() + ECHO_TIMEOUT
+        while len(echo) < len(sent) and time.monotonic() < deadline:
+            echo += self.receive(len(sent) - len(echo))
+        if echo != sent or self.port.in_waiting:
+            self.fail(f"BAD ECHO: sent {sent!r}, got {echo!r}")
+
+    def read_reply(self):
+        reply = b""
+        deadline = time.monotonic() + PROMPT_TIMEOUT
+        while b">" not in reply:
+            if time.monotonic() > deadline:
+                self.fail("no prompt from the adapter")
+            if len(reply) > MAX_REPLY:
+                self.fail("reply is too long")
+            reply += self.receive(max(1, self.port.in_waiting))
+        if not reply.startswith(b"\r") or not reply.endswith(b">"):
+            self.fail(f"reply is out of step: {reply[:40]!r}")
+        self.ready = True
+        return reply[:-1].decode("ascii", "replace")
+
+    def start(self):
+        """Wait for silence, then set up the adapter."""
+        quiet_since = time.monotonic()
+        deadline = quiet_since + PROMPT_TIMEOUT
+        while time.monotonic() - quiet_since < QUIET:
+            if self.receive(max(1, self.port.in_waiting)):
+                quiet_since = time.monotonic()
+            if time.monotonic() > deadline:
+                self.fail("the adapter will not stop talking")
+        self.ready = True
+        for command in SETUP:
+            lines = split_lines(self.send("", command))
+            if command == "ATZ":
+                accepted = any("ELM327" in line for line in lines)
+            else:
+                accepted = lines == ["OK"]
+            if not accepted:
+                self.fail(f"{command} was not accepted: {lines!r}")
+        self.header = FORD
+
+
+def split_lines(reply):
+    text = reply.replace("\0", "").replace("\n", "\r")
+    return [line.strip() for line in text.split("\r") if line.strip()]
+
+
+def crc_j1850(data):
+    crc = 0xFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1D if crc & 0x80 else crc << 1) & 0xFF
+    return crc ^ 0xFF
+
+
+def decode(spec, reply):
+    """Return a value, or None if there was no answer. ValueError if bad."""
+    lines = split_lines(reply)
+    if lines in ([], ["NO DATA"], ["UNABLE TO CONNECT"]):
+        return None
+    if len(lines) != 1:
+        raise ValueError("expected one line")
+    if spec.command == "ATRV":
+        if not re.fullmatch(r"[0-9]{1,2}\.[0-9]V", lines[0]):
+            raise ValueError("not a voltage")
+        value = float(lines[0][:-1])
+    else:
+        if not re.fullmatch(r"[0-9A-F]{2}( [0-9A-F]{2})*", lines[0]):
+            raise ValueError("not hex bytes")
+        frame = bytes.fromhex(lines[0])
+        if len(frame) != 7 + spec.size:
+            raise ValueError("wrong length")
+        if crc_j1850(frame[:-1]) != frame[-1]:
+            raise ValueError("bad checksum")
+        # Reply: priority, to F1 (us), from 10 (PCM), 62, request echoed.
+        if frame[1:6] != b"\xf1\x10\x62" + bytes.fromhex(spec.command[2:]):
+            raise ValueError("not a reply to this request")
+        value = spec.formula(int.from_bytes(frame[6:-1], "big"))
+    if not spec.low <= value <= spec.high:
+        raise ValueError("not believable")
+    return round(value, 3)
+
+
+def take_reading(link, spec, last):
+    """Poll one item. last maps each name to its latest good Reading."""
+    reply = link.send(spec.header, spec.command)
+    now = time.monotonic()
+    if "BUS" in reply or "FB ERROR" in reply:
+        link.fail(f"bus fault: {split_lines(reply)!r}")
+    source = f"{spec.header} {spec.command}".strip()
+    empty = Reading(spec.name, None, spec.unit, now, source, "invalid")
+    try:
+        value = decode(spec, reply)
+    except ValueError as error:
+        link.raw.note(f"{spec.name}: {error}")
+        return empty
+    if value is None:
+        old = last.get(spec.name)
+        return old._replace(status="stale") if old else empty
+    last[spec.name] = empty._replace(value=value, status="good")
+    return last[spec.name]
+
+
+def run(link, table, cycles):
+    link.start()
+    last = {}
+    done = 0
+    while not cycles or done < cycles:
+        begun = time.monotonic()
+        for spec in SPECS:
+            reading = take_reading(link, spec, last)
+            table.writerow([f"{time.monotonic():.6f}", reading.name,
+                            "" if reading.value is None else reading.value,
+                            reading.unit, f"{reading.time:.6f}",
+                            reading.source, reading.status])
+        done += 1
+        if done != cycles:
+            time.sleep(max(0.0, MIN_CYCLE - (time.monotonic() - begun)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Read-only 7.3L logger")
+    parser.add_argument("port")
+    parser.add_argument("out", help="new folder for the logs")
+    parser.add_argument("--baud", type=int, choices=(38400, 115200),
+                        default=115200)
+    parser.add_argument("--cycles", type=int, default=0,
+                        help="stop after this many (0 = until Ctrl-C)")
+    args = parser.parse_args()
+
+    if not TRUCK_APPROVED and not os.path.realpath(args.port).startswith(
+            "/dev/pts/"):
+        sys.exit("REFUSED: real serial ports are not approved yet")
+
+    os.mkdir(args.out)
+    raw = RawLog(os.path.join(args.out, "raw.log"))
+    with open(os.path.join(args.out, "readings.csv"), "x", newline="",
+              encoding="ascii", buffering=1) as file:
+        table = csv.writer(file, lineterminator="\n")
+        table.writerow(["logged_s", "name", "value", "unit", "read_s",
+                        "source", "status"])
+        try:
+            with serial.Serial(args.port, args.baud, timeout=0.1,
+                               exclusive=True) as port:
+                run(Link(port, raw), table, args.cycles)
+        except Fatal as error:
+            sys.exit(f"STOPPED: {error}")
+        except OSError as error:  # includes serial.SerialException
+            raw.note(f"port lost: {error}")
+            sys.exit(f"STOPPED: port lost: {error}")
+        except KeyboardInterrupt:
+            raw.note("stopped by the user")
+
+
+if __name__ == "__main__":
+    main()

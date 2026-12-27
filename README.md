@@ -3,10 +3,15 @@
 A read-only OBD logger for the 2002 Ford F-250 with the 7.3L diesel. Later,
 perhaps, an in-cab display.
 
-**Status: design stage. There is no logger yet, and nothing here is ready to
-connect to a vehicle.**
+**Status: works against a simulated adapter only. It has never been connected to a
+vehicle, and refuses real serial ports.**
 
 "Read-only" means that the program can send only the exact requests listed in
-its source code. See [docs/DESIGN.md](docs/DESIGN.md).
+its source code. See:
+
+- [DESIGN.md](docs/DESIGN.md): how it works
+- [AUDIT.md](docs/AUDIT.md): every serial write, and what is not proven
+- [BREAK_IT.md](docs/BREAK_IT.md): attacks to try, and how to run the tests
+- [TRUCK_DAY.md](docs/TRUCK_DAY.md): draft checklist for the first real use
 
 Licence: GPL-3.0.

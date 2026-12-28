@@ -19,8 +19,8 @@ for review.
 - [ ] Every request in `ALLOWLIST` approved, and the approval committed
 - [ ] The adapter (OBDLink SX) works with this laptop, and its commands echo,
       tested on a bench. Working with FORScan does not prove the echo
-- [ ] The plug that goes into the truck has pins 2, 4, 5, 10 and 16 only. Check
-      the SX's own plug: it may have more, and then needs a five-wire extension.
+- [ ] The plug that goes into the truck has pins 2, 4, 5, 10 and 16 only. The
+      SX's own plug has all 16, so this needs a five-wire extension (under review).
       With a meter: 2 and 10 are not connected to each other or to 4, 5 or 16
 - [ ] All tests pass on this laptop
 - [ ] Battery charged, tested, and its voltage noted
@@ -68,7 +68,8 @@ about 2.4 times too high or low, the formula is wrong.
 - [ ] Steps 1 to 3 done with no trouble, on a different day
 - [ ] A passenger runs the laptop, and it is secured
 - [ ] Quiet roads. No towing, no hard pulls: there is no EGT reading
-- [ ] Hydra in its stock position
+- [ ] Hydra in position 00. This runs whatever program is in the PCM. If the Edge
+      was not returned to stock, that is an Edge tune, not stock
 
 **If the engine stalls while moving:** hold the wheel firmly, because steering
 gets heavy. Brake with one steady push, not by pumping. Steer to a safe place.

@@ -12,6 +12,12 @@ python3 -m venv .venv
 .venv/bin/pip install --require-hashes --only-binary :all: -r requirements.txt
 ```
 
+The logger creates each run's folder, but not the folder above it:
+
+```bash
+mkdir -p logs
+```
+
 In one terminal, start the fake adapter. It prints a port such as `/dev/pts/2`:
 
 ```bash

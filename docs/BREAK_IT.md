@@ -36,8 +36,11 @@ Expect: `STOPPED: REFUSED: ('C410F1', '04')`. The raw log has no line ending
 
 **2. Add it to the allowlist too.** In the same copy, add `("C410F1", "04")` to
 `ALLOWLIST`.
-Expect: it **is** sent. The guard cannot stop someone who edits the list. Now
-make the same edit in the real file and run the tests: expect
+Expect: the raw log now has a line ending `> 3034`: the guard let it through. The
+run still ends with `BAD ECHO`, but only because the fake adapter does not know
+`04`. **Do not count that as protection.** A real adapter would echo it, and the
+command would be carried out. The guard cannot stop someone who edits the list.
+Now make the same edit in the real file and run the tests: expect
 `test_allowlist_is_exactly_as_expected` to fail. Undo it afterwards.
 
 **3. Use a real port.** Run with `/dev/ttyUSB0`.

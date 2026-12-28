@@ -6,7 +6,10 @@ for review.
 ## Never
 
 - Never open the Edge's programming menu, including "Return to Stock", while a
-  Hydra chip is fitted. Edge warns of permanent PCM damage.
+  Hydra chip is fitted. Edge warns of permanent PCM damage. The manual for the
+  Evolution 15001 suggests Return to Stock for a no-start after programming. That
+  advice assumes no chip. Do not follow it here.
+- Never use the Edge's "Clear DTCs" option for this work.
 - Never connect the Hydra's USB cable for this work.
 - Never drive during steps 1 to 3 below. Never operate the laptop while driving.
 - Never use another scan app at the same time or "just to compare".
@@ -14,10 +17,11 @@ for review.
 ## Before the day
 
 - [ ] Every request in `ALLOWLIST` approved, and the approval committed
-- [ ] The adapter works with this laptop, and its commands echo, tested on a
-      bench
-- [ ] Cable has pins 2, 4, 5, 10 and 16 only. With a meter: 2 and 10 are not
-      connected to each other or to 4, 5 or 16
+- [ ] The adapter (OBDLink SX) works with this laptop, and its commands echo,
+      tested on a bench. Working with FORScan does not prove the echo
+- [ ] The plug that goes into the truck has pins 2, 4, 5, 10 and 16 only. Check
+      the SX's own plug: it may have more, and then needs a five-wire extension.
+      With a meter: 2 and 10 are not connected to each other or to 4, 5 or 16
 - [ ] All tests pass on this laptop
 - [ ] Battery charged, tested, and its voltage noted
 - [ ] You know which fuse feeds the OBD port, from the owner's manual. Forum

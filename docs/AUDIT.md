@@ -36,6 +36,7 @@ are never called here.
 
 ## Suggested order
 
+0. Work in your own clone, so nothing you break matters.
 1. Read `ALLOWLIST`. Is each entry something you accept?
 2. Read `send()` and `check_echo()`, about 40 lines.
 3. Run the grep above.

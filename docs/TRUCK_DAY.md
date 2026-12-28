@@ -6,9 +6,15 @@ for review.
 ## Never
 
 - Never open the Edge's programming menu, including "Return to Stock", while a
-  Hydra chip is fitted. Edge warns of permanent PCM damage. The manual for the
-  Evolution 15001 suggests Return to Stock for a no-start after programming. That
-  advice assumes no chip. Do not follow it here.
+  Hydra chip is fitted. Edge's 15001 manual says not to stack chips. An older
+  manual for its sister model, the 15000, warns that programming with a plug-on
+  chip fitted may permanently damage the PCM. The 15001 manual suggests Return to
+  Stock for a no-start after programming. That advice assumes no chip. Do not
+  follow it here.
+- Never connect the Edge to its Fusion PC software while the PCM holds an Edge
+  tune. The manual says to return to stock first.
+- Never jump start the truck with the Edge plugged in. Edge says it may permanently
+  damage the Edge, which may hold the only copy of the stock program.
 - Never use the Edge's "Clear DTCs" option for this work.
 - Never connect the Hydra's USB cable for this work.
 - Never drive during steps 1 to 3 below. Never operate the laptop while driving.
@@ -82,7 +88,8 @@ adapter out. Do not plug it back in.
 2. Wait 30 seconds. Try again.
 3. Note what it does: does it crank? Are the wait-to-start and theft lights
    normal? Does the tachometer move while cranking?
-4. Check battery voltage. Below about 12.2 V, charge it first.
+4. Check battery voltage. Below about 12.2 V, charge it first. Before any jump
+   start, unplug the Edge too.
 5. No power at the OBD port or in the cab: check that port's fuse.
 6. Hydra: key off, and check its position. Its maker says most problems after
    fitting come from dirty contacts or poor seating at the PCM connector. Key off

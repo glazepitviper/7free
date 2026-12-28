@@ -19,9 +19,9 @@ for review.
 - [ ] Every request in `ALLOWLIST` approved, and the approval committed
 - [ ] The adapter (OBDLink SX) works with this laptop, and its commands echo,
       tested on a bench. Working with FORScan does not prove the echo
-- [ ] The plug that goes into the truck has pins 2, 4, 5, 10 and 16 only. The
-      SX's own plug has all 16, so this needs a five-wire extension (under review).
-      With a meter: 2 and 10 are not connected to each other or to 4, 5 or 16
+- [ ] The SX plugs straight into the truck, with no extension or splitter. Its
+      pins are straight and clean. With a meter: 2 and 10 are not connected to
+      each other or to 4, 5 or 16
 - [ ] All tests pass on this laptop
 - [ ] Battery charged, tested, and its voltage noted
 - [ ] You know which fuse feeds the OBD port, from the owner's manual. Forum

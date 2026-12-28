@@ -117,5 +117,5 @@ and the allowlist.
   stalls with several scan tools. Hence engine off first, then parked, then
   driving.
 - That the adapter transmits exactly what it echoes.
-- That leaving pin 13 out of the cable prevents reprogramming. It is a second
-  barrier; the allowlist is the first.
+- That the adapter leaves pin 13, used for reprogramming, alone. The adapter plugs
+  in directly with all 16 pins fitted, so the allowlist is the only barrier here.

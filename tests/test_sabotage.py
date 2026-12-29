@@ -69,6 +69,9 @@ SABOTAGE = {
     "bus faults ignored": (
         "Sessions.test_bus_fault_stops_the_program",
         'if "BUS" in reply or "FB ERROR" in reply:', "if False:"),
+    "adapter restart ignored": (
+        "Sessions.test_adapter_restart_stops_the_program",
+        'if "ELM327" in reply:', "if False:"),
 }
 
 

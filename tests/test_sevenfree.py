@@ -326,6 +326,20 @@ class Sessions(Case):
         self.stops("2211B3", [*exchange("2211B3", "")[:3],
                               (0, "<", b"3\r\r>")], "out of step")
 
+    def test_adapter_restart_stops_the_program(self):
+        """A restart loses the header, so nothing more may be sent."""
+        banner = "\r\rELM327 v1.5"
+        for number, answer in enumerate((
+                banner,                                       # no reply
+                answer_for("2211B3") + "\r\r>" + banner)):    # after a reply
+            with self.subTest(answer=answer):
+                self.out = self.dir / f"restart{number}"
+                fake, done = self.log(synthetic(1, {
+                    (0, "2211B3"): exchange("2211B3", answer)}))
+                self.assertIn("the adapter restarted", done.stderr)
+                self.assertTrue(fake.received.endswith(b"\r2211B3\r"))
+                self.assertEqual([r["name"] for r in self.rows()], ["battery"])
+
     def test_bus_fault_stops_the_program(self):
         self.stops("2211B3", exchange("2211B3", "BUS BUSY"), "bus fault")
 

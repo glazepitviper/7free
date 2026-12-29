@@ -16,7 +16,7 @@ grep -nE 'write|serial\.|send\(' sevenfree.py
 ```
 
 The other writes in that list go to files: the raw log (lines 82, 85, called
-from 115 and 124) and the CSV (242, 270).
+from 115 and 124) and the CSV (244, 272).
 
 `send()` is called from two places: line 162 with a constant from `SETUP`, and
 line 216 with an entry from `SPECS`. Neither uses input from the user, a file or
@@ -51,8 +51,9 @@ are never called here.
 | Anything else is refused | `test_harmful_and_near_miss...`, `test_random_input` (20,000 tries, new seed each run) |
 | Right command, wrong header | `test_right_command_with_wrong_header...` |
 | Damaged command never carried out | `test_damaged_echo_never_gets_a_carriage_return` |
+| Adapter restarts mid-request | `test_adapter_restart_stops_the_program` |
 | Bytes really sent, seen from outside | `test_strace_agrees` |
-| The tests themselves work | `test_sabotage.py`: 16 kinds of damage, each caught by a named test |
+| The tests themselves work | `test_sabotage.py`: 17 kinds of damage, each caught by a named test |
 
 ## What the tests do not prove
 
@@ -68,6 +69,10 @@ are never called here.
   differently.
 - **That a real adapter echoes in time.** If it does not, the logger stops
   safely but is useless with that adapter.
+- **That every adapter restart is noticed.** A restart loses the header and
+  protocol. The logger stops when it sees the start-up banner. A restart that
+  prints none would go unnoticed, and later requests would use the adapter's
+  default header.
 - **How a real reply looks.** The layout and lengths are assumptions. If they
   are wrong, readings show as invalid and the raw log holds the evidence.
 - **That logs survive a power cut.** Only `kill -9` was tested.

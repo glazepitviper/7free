@@ -100,6 +100,7 @@ Times are monotonic, so logs contain no calendar date. Logs stay out of git.
 | Wrong echo, refused command | Exit |
 | Setup command not accepted | Exit |
 | Adapter reports a bus fault | Exit: it usually means a wiring problem |
+| Adapter restarts (banner seen) | Exit: its header and protocol are lost |
 | Adapter unplugged | Exit. No reconnect: start it again by hand |
 
 ## Testing without a truck

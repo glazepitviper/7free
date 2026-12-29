@@ -217,6 +217,8 @@ def take_reading(link, spec, last):
     now = time.monotonic()
     if "BUS" in reply or "FB ERROR" in reply:
         link.fail(f"bus fault: {split_lines(reply)!r}")
+    if "ELM327" in reply:  # its start-up banner: header and protocol are lost
+        link.fail("the adapter restarted")
     source = f"{spec.header} {spec.command}".strip()
     empty = Reading(spec.name, None, spec.unit, now, source, "invalid")
     try:

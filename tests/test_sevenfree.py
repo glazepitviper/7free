@@ -112,6 +112,7 @@ class SendGuard(Case):
             link.send(header, command)
         self.assertEqual(link.port.written, b"", repr((header, command)))
         self.assertTrue(link.dead)
+        link.raw.file.close()  # thousands of tries: do not run out of files
 
     def test_allowlist_is_exactly_as_expected(self):
         self.assertEqual(sf.ALLOWLIST, EXPECTED)

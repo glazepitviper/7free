@@ -55,6 +55,7 @@ Setup, in this order:
 Polling: `ATRV` (voltage at the adapter), and with header `C410F1`: `2211B3`,
 `2211B8`, `221674`, `221310`, `221446`, `221434`, `221440`, `221442`, `221445`.
 The whole list is polled at most twice a second.
+Sources for every entry: [SOURCES.md](SOURCES.md).
 
 **Every vehicle request is unverified** and used only in simulation for now. A
 constant, `TRUCK_APPROVED = False`, makes the program refuse any port that is not

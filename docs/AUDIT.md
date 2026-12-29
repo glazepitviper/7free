@@ -37,7 +37,8 @@ are never called here.
 ## Suggested order
 
 0. Work in your own clone, so nothing you break matters.
-1. Read `ALLOWLIST`. Is each entry something you accept?
+1. Read `ALLOWLIST`. Is each entry something you accept? Its sources are in
+   [SOURCES.md](SOURCES.md).
 2. Read `send()` and `check_echo()`, about 40 lines.
 3. Run the grep above.
 4. Run the tests, then try [BREAK_IT.md](BREAK_IT.md).
@@ -60,8 +61,9 @@ are never called here.
 - **That connecting is harmless.** Owners report stalls and no-starts with scan
   tools connected to these trucks. The cause is unproven.
 - **That these requests are reads on this PCM.** `22` means "read" in SAE J2190,
-  and a gauge maker publishes six of the nine. `2211B3`, `2211B8` and `221442`
-  rest on forum posts.
+  and a gauge maker publishes six of the nine. `2211B8` and `221442` rest on
+  forum posts; `2211B3` also appears in a copy of a later Ford manual. See
+  [SOURCES.md](SOURCES.md).
 - **That the adapter sends what it echoes.** A faulty adapter could do both
   differently.
 - **That a real adapter echoes in time.** If it does not, the logger stops

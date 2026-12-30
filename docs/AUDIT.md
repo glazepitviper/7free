@@ -53,7 +53,7 @@ are never called here.
 | Damaged command never carried out | `test_damaged_echo_never_gets_a_carriage_return` |
 | Adapter restarts mid-request | `test_adapter_restart_stops_the_program` |
 | Bytes really sent, seen from outside | `test_strace_agrees` |
-| The tests themselves work | `test_sabotage.py`: 17 kinds of damage, each caught by a named test |
+| The tests themselves work | `test_sabotage.py`: 21 kinds of damage, each caught by a named test |
 
 ## What the tests do not prove
 

@@ -86,6 +86,8 @@ class Case(unittest.TestCase):
 class MemoryPort:
     """A port in memory that echoes, answers OK, and records writes."""
 
+    answer = b"\rOK\r\r>"
+
     def __init__(self):
         self.written = b""
         self.waiting = b""
@@ -96,7 +98,7 @@ class MemoryPort:
 
     def write(self, data):
         self.written += data
-        self.waiting += b"\rOK\r\r>" if data == b"\r" else data
+        self.waiting += self.answer if data == b"\r" else data
 
     def read(self, size):
         data, self.waiting = self.waiting[:size], self.waiting[size:]
@@ -160,6 +162,35 @@ class SendGuard(Case):
         with self.assertRaises(sf.Fatal):
             link.send("", "ATRV")
         self.assertEqual(link.port.written, b"")
+
+    def test_nothing_is_sent_while_input_is_unread(self):
+        link = self.link()
+        link.port.waiting = b"?"
+        with self.assertRaises(sf.Fatal):
+            link.send("", "ATRV")
+        self.assertEqual(link.port.written, b"")
+
+    def test_nothing_is_sent_after_an_unfinished_command(self):
+        """The adapter is busy until its next prompt, however send() ended."""
+        link = self.link()
+        with mock.patch.object(link.port, "write", side_effect=OSError):
+            with self.assertRaises(OSError):
+                link.send("", "ATRV")
+        with self.assertRaises(sf.Fatal):
+            link.send("", "ATRV")
+        self.assertEqual(link.port.written, b"")
+
+    def test_reply_must_end_at_the_prompt(self):
+        link = self.link()
+        link.port.answer = b"\rOK\r\r>?"
+        with self.assertRaisesRegex(sf.Fatal, "out of step"):
+            link.send("", "ATRV")
+
+    def test_endless_reply_is_cut_off(self):
+        link = self.link()
+        link.port.answer = b"\r" + b"A" * (sf.MAX_REPLY + 1)
+        with self.assertRaisesRegex(sf.Fatal, "too long"):
+            link.send("", "ATRV")
 
     def test_nothing_is_sent_after_a_failure(self):
         link = self.link()

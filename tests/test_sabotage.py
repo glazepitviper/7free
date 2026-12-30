@@ -41,6 +41,19 @@ SABOTAGE = {
         "SendGuard.test_nothing_is_sent_without_a_prompt",
         "if self.dead or not self.ready or self.port.in_waiting:",
         "if self.dead:"),
+    "unread input ignored": (
+        "SendGuard.test_nothing_is_sent_while_input_is_unread",
+        "if self.dead or not self.ready or self.port.in_waiting:",
+        "if self.dead or not self.ready:"),
+    "not marked busy while sending": (
+        "SendGuard.test_nothing_is_sent_after_an_unfinished_command",
+        "        self.ready = False\n        for part", "        for part"),
+    "text after the prompt ignored": (
+        "SendGuard.test_reply_must_end_at_the_prompt",
+        ' or not reply.endswith(b">")', ""),
+    "reply length not limited": (
+        "SendGuard.test_endless_reply_is_cut_off",
+        "if len(reply) > MAX_REPLY:", "if False:"),
     "sending allowed after a failure": (
         "SendGuard.test_nothing_is_sent_after_a_failure",
         "        self.dead = True\n", "        self.dead = False\n"),

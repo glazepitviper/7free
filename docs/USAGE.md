@@ -13,18 +13,14 @@ python3 -m venv .venv
 ```bash
 .venv/bin/pip install --require-hashes --only-binary :all: -r requirements.txt
 ```
-```bash
-mkdir -p logs
-```
 
 ## Command line
 
-    sevenfree.py [-h] [--baud {38400,115200}] [--cycles CYCLES] port out
+    sevenfree.py [-h] [--baud {38400,115200}] [--cycles CYCLES] port
 
 | Parameter | Required | Default | What it does |
 |---|---|---|---|
 | `port` | yes | | Serial port of the adapter. For now it must resolve to `/dev/pts/N`. |
-| `out` | yes | | Folder for this run's logs. It must not exist yet, but the folder above it must. |
 | `--baud` | no | `115200` | Port speed: `38400` or `115200`. It makes no difference to the fake adapter. The logger never changes the speed stored in the adapter. |
 | `--cycles` | no | `0` | How many times to read the whole list. `0` means until Ctrl-C. Do not use a negative number: the adapter is set up, but nothing is read. |
 | `-h`, `--help` | no | | Print the usage and exit. |
@@ -48,32 +44,32 @@ that goes past them ends with `STOPPED`.
 Three cycles, then exit:
 
 ```bash
-.venv/bin/python sevenfree.py /dev/pts/2 logs/run1 --cycles 3
+.venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
 Run until Ctrl-C:
 
 ```bash
-.venv/bin/python sevenfree.py /dev/pts/2 logs/run2
+.venv/bin/python sevenfree.py /dev/pts/2
 ```
 
 At the other speed:
 
 ```bash
-.venv/bin/python sevenfree.py /dev/pts/2 logs/run3 --baud 38400 --cycles 3
+.venv/bin/python sevenfree.py /dev/pts/2 --baud 38400 --cycles 3
 ```
 
-To replay an earlier run, start the fake adapter with its raw log. Ask for no
-more cycles than the log holds:
+To replay an earlier run, start the fake adapter with its raw log, using
+that run's folder name. Ask for no more cycles than the log holds:
 
 ```bash
-.venv/bin/python tests/fake_adapter.py logs/run1/raw.log
+.venv/bin/python tests/fake_adapter.py logs/RUN/raw.log
 ```
 
 Then, in the other terminal:
 
 ```bash
-.venv/bin/python sevenfree.py /dev/pts/2 logs/replay1 --cycles 3
+.venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
 ## What a run does
@@ -81,11 +77,16 @@ Then, in the other terminal:
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,
    `ATH1` and `ATSHC410F1`.
 2. Reads ten items in turn, no more than one full cycle every 0.5 s.
-3. Prints nothing while it works. To watch: `tail -f logs/run2/readings.csv`
+3. Prints the run's folder at the start, then nothing while it works. To watch:
+   `tail -f logs/RUN/readings.csv`
 
 ## Output
 
-Two files in `out`:
+Each run makes its own folder under `logs/`, in the folder you start the logger
+from. The name is the local start time, `YYYYMMDD-hhmmss-mmm`, ending in
+milliseconds. The date is only in that name, so mind it when sharing logs.
+
+Two files in it:
 
 - `raw.log`: every byte both ways. See [RAW_LOG.md](RAW_LOG.md).
 - `readings.csv`: one row per item per cycle.
@@ -120,8 +121,8 @@ The vehicle requests, formulas and units are UNVERIFIED on a truck. See
 
 | What you see | Exit code | Meaning |
 |---|---|---|
-| nothing | 0 | `--cycles` reached, or Ctrl-C |
+| nothing more | 0 | `--cycles` reached, or Ctrl-C |
 | `REFUSED: real serial ports are not approved yet` | 1 | `port` is not a pseudo-terminal |
 | `STOPPED: ...` | 1 | A safety check failed, or the port was lost. The reason follows. |
-| `FileExistsError` or `FileNotFoundError` traceback | 1 | `out` already exists, or the folder above it does not |
+| `PermissionError` or `FileExistsError` traceback | 1 | The run's folder could not be created. Nothing was sent. |
 | usage message | 2 | A wrong or missing parameter |

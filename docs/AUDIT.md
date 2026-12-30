@@ -16,7 +16,7 @@ grep -nE 'write|serial\.|send\(' sevenfree.py
 ```
 
 The other writes in that list go to files: the raw log (lines 82, 85, called
-from 115 and 124) and the CSV (244, 272).
+from 115 and 124) and the CSV (244, 281).
 
 `send()` is called from two places: line 162 with a constant from `SETUP`, and
 line 216 with an entry from `SPECS`. Neither uses input from the user, a file or

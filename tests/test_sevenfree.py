@@ -16,6 +16,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from fake_adapter import (SYNTHETIC, FakeAdapter, answer_for, crc, exchange,
                           frame, load, synthetic)
@@ -42,7 +43,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
-        self.out = self.dir / "out"
+        self.out = self.dir / "out"  # the logger is started in here
 
     def start_fake(self, events):
         fake = FakeAdapter(events)
@@ -51,22 +52,28 @@ class Case(unittest.TestCase):
         return fake
 
     def command(self, port, cycles):
-        return [sys.executable, str(LOGGER), port, str(self.out),
-                "--cycles", str(cycles)]
+        self.out.mkdir(exist_ok=True)
+        return [sys.executable, str(LOGGER), port, "--cycles", str(cycles)]
+
+    def logged(self, name):
+        """Path of a log file from the only run started in self.out."""
+        [path] = self.out.glob(f"logs/*/{name}")
+        return path
 
     def log(self, events, cycles=1, prefix=()):
         fake = self.start_fake(events)
         done = subprocess.run([*prefix, *self.command(fake.path, cycles)],
-                              capture_output=True, text=True, timeout=60)
+                              cwd=self.out, capture_output=True, text=True,
+                              timeout=60)
         fake.stop()
         return fake, done
 
     def rows(self):
-        with open(self.out / "readings.csv", newline="") as file:
+        with open(self.logged("readings.csv"), newline="") as file:
             return list(csv.DictReader(file))
 
     def raw_sent(self):
-        return b"".join(data for _, way, data in load(self.out / "raw.log")
+        return b"".join(data for _, way, data in load(self.logged("raw.log"))
                         if way == ">")
 
     def assert_only_allowed(self, sent):
@@ -264,7 +271,7 @@ class Sessions(Case):
     def test_a_recorded_log_can_be_replayed(self):
         self.log(synthetic(1), 1)
         first = [(r["name"], r["value"], r["status"]) for r in self.rows()]
-        events = load(self.out / "raw.log")
+        events = load(self.logged("raw.log"))
         self.out = self.dir / "second"
         fake, done = self.log(events, 1)
         self.assertEqual((done.returncode, fake.problem), (0, None))
@@ -369,8 +376,10 @@ class Sessions(Case):
             with self.subTest(delay=delay):
                 self.out = self.dir / f"kill{delay}"
                 fake = self.start_fake(synthetic(50))
-                process = subprocess.Popen(self.command(fake.path, 50))
-                while not (self.out / "raw.log").exists():
+                process = subprocess.Popen(self.command(fake.path, 50),
+                                           cwd=self.out,
+                                           stdout=subprocess.DEVNULL)
+                while not list(self.out.glob("logs/*/readings.csv")):
                     time.sleep(0.01)
                 time.sleep(delay)
                 process.send_signal(signal.SIGKILL)
@@ -379,24 +388,28 @@ class Sessions(Case):
                 fake.stop()
                 # Bytes are logged before they are sent.
                 self.assertTrue(self.raw_sent().startswith(fake.received))
-                text = (self.out / "readings.csv").read_text()
+                text = self.logged("readings.csv").read_text()
                 for row in csv.reader(text[:text.rfind("\n")].splitlines()):
                     self.assertEqual(len(row), 7)
 
     def test_real_serial_ports_are_refused(self):
         for port in ("/dev/ttyUSB0", "/dev/ttyACM0", "/dev/ttyS0",
                      "/dev/pts/../ttyUSB0", "COM3", "socket://127.0.0.1:1"):
-            done = subprocess.run(self.command(port, 1), capture_output=True,
-                                  text=True, timeout=20)
+            done = subprocess.run(self.command(port, 1), cwd=self.out,
+                                  capture_output=True, text=True, timeout=20)
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("REFUSED", done.stderr)
-            self.assertFalse(self.out.exists())
+            self.assertFalse((self.out / "logs").exists())
 
     def test_old_logs_are_never_overwritten(self):
-        self.out.mkdir()
-        fake, done = self.log(synthetic(1))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertEqual(fake.received, b"")
+        """Even two runs started in the same millisecond."""
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.dir)
+        with mock.patch.object(sf.time, "time", return_value=1.0425):
+            path = sf.make_run_folder()
+            self.assertRegex(path, r"^logs/\d{8}-\d{6}-042$")
+            with self.assertRaises(FileExistsError):
+                sf.make_run_folder()
 
 
 class OutsideWitness(Case):

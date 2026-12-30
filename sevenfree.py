@@ -250,10 +250,18 @@ def run(link, table, cycles):
             time.sleep(max(0.0, MIN_CYCLE - (time.monotonic() - begun)))
 
 
+def make_run_folder():
+    """Create logs/YYYYMMDD-hhmmss-mmm (local time) in the current folder."""
+    now = time.time()
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+    path = os.path.join("logs", f"{stamp}-{int(now * 1000) % 1000:03}")
+    os.makedirs(path)  # fails if this run's folder exists: never overwrite
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Read-only 7.3L logger")
     parser.add_argument("port")
-    parser.add_argument("out", help="new folder for the logs")
     parser.add_argument("--baud", type=int, choices=(38400, 115200),
                         default=115200)
     parser.add_argument("--cycles", type=int, default=0,
@@ -264,9 +272,10 @@ def main():
             "/dev/pts/"):
         sys.exit("REFUSED: real serial ports are not approved yet")
 
-    os.mkdir(args.out)
-    raw = RawLog(os.path.join(args.out, "raw.log"))
-    with open(os.path.join(args.out, "readings.csv"), "x", newline="",
+    out = make_run_folder()
+    print(f"Logging to {out}", flush=True)
+    raw = RawLog(os.path.join(out, "raw.log"))
+    with open(os.path.join(out, "readings.csv"), "x", newline="",
               encoding="ascii", buffering=1) as file:
         table = csv.writer(file, lineterminator="\n")
         table.writerow(["logged_s", "name", "value", "unit", "read_s",

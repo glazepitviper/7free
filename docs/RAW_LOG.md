@@ -1,7 +1,7 @@
 # raw.log format
 
 `raw.log` holds every byte written to and read from the adapter, plus the
-logger's notes. It is written to the output folder next to `readings.csv`.
+logger's notes. It is in the run's folder, next to `readings.csv`.
 The writer is `RawLog` in `sevenfree.py`.
 
 ## Lines
@@ -37,7 +37,7 @@ matched to lines within one run.
 - **`!` notes** record refusals and other fatal stops, replies that could not be
   decoded, a lost port, and Ctrl-C.
 - The file is flushed after every line. A power cut can still lose data.
-- The logger never appends to an existing log: the output folder must be new.
+- The logger never appends to an existing log: each run gets a new folder.
 
 ## Replay
 

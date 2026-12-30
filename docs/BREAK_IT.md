@@ -12,25 +12,19 @@ python3 -m venv .venv
 .venv/bin/pip install --require-hashes --only-binary :all: -r requirements.txt
 ```
 
-The logger creates each run's folder, but not the folder above it:
-
-```bash
-mkdir -p logs
-```
-
 In one terminal, start the fake adapter. It prints a port such as `/dev/pts/2`:
 
 ```bash
 .venv/bin/python tests/fake_adapter.py
 ```
 
-In another, run the logger, using that port and a new folder name:
+In another, run the logger, using that port:
 
 ```bash
-.venv/bin/python sevenfree.py /dev/pts/2 logs/try1 --cycles 3
+.venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
-Expect: no output, and a `readings.csv` with 30 rows, all `good`. The fake
+Expect: one line naming this run's new folder under `logs/`, with a `readings.csv` with 30 rows, all `good`. The fake
 plays from the start once, so restart it before each attack.
 
 ## Attacks
@@ -59,8 +53,8 @@ Expect: `STOPPED`, with a reason, within about 5 seconds. No made-up rows.
 **5. Kill it.** Run without `--cycles`, then `pkill -9 -f sevenfree.py`.
 Expect: both logs are readable up to the last line.
 
-**6. Reuse a folder.** Run twice with the same folder name.
-Expect: `FileExistsError`. The first logs are untouched.
+**6. Overwrite a log.** Run twice.
+Expect: two folders. The first logs are untouched. No option chooses the folder.
 
 **7. Play a damaged log.** Copy a `raw.log`, and change some hex digits on a `<`
 line that follows a `>` line for a request. Play it:
@@ -71,10 +65,10 @@ program.
 **8. Watch from outside.**
 
 ```bash
-strace -f -y -e trace=write,%network -o trace.txt .venv/bin/python sevenfree.py /dev/pts/2 logs/try8 --cycles 1
+strace -f -y -e trace=write,%network -o trace.txt .venv/bin/python sevenfree.py /dev/pts/2 --cycles 1
 ```
 
-Expect: `grep pts trace.txt` shows only allowed commands and `\r`. No `socket`
+Expect: `grep 'pts/2>' trace.txt`, with the fake adapter's port, shows only allowed commands and `\r`. No `socket`
 or `connect` line.
 
 **9. Weaken a safeguard.** Delete any check in `send()` or `check_echo()` and run

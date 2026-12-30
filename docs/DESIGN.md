@@ -88,7 +88,8 @@ computes the checksum itself, so it also catches damage on the USB side.
 
 Both are flushed after every line. A killed process loses at most the line being
 written. A power cut may lose more, because flushing does not force the disk.
-Times are monotonic, so logs contain no calendar date. Logs stay out of git.
+Times are monotonic, so log files contain no calendar date. Each run's folder
+name does: the local date and time it started. Logs stay out of git.
 
 ## When something goes wrong
 

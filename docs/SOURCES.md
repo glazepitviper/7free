@@ -1,7 +1,8 @@
 # Sources for the allowlist
 
-Where each of the 15 entries comes from. These sources say what a request is meant
-to do. None shows how this truck's PCM responds: that is still untested.
+Sources for the adapter commands, the read service and the header. The source of
+each vehicle request is with its entry in [`pids.json`](../pids.json). They say what a
+request is meant to do. None shows how this truck's PCM responds: that is untested.
 
 ## Adapter commands
 
@@ -31,24 +32,6 @@ sends its own `01 00` request (page 36).
   shop manual [2]. The same header carries output tests there, so the header does
   not make a request safe. The service does.
 
-| Request | Reading | Source | Strength |
-|---|---|---|---|
-| `221674` | Transmission temperature | [1], [3] | Gauge maker, for the 7.3L |
-| `221310` | Oil temperature | [1] | Gauge maker, for the 7.3L |
-| `221446` | Injection control pressure | [1] | Gauge maker, for the 7.3L |
-| `221434` | Injection pressure regulator | [1] | Gauge maker, for the 7.3L |
-| `221440` | Manifold pressure | [1] | Gauge maker, for the 7.3L |
-| `221445` | Exhaust back pressure | [1] | Gauge maker, for the 7.3L |
-| `2211B3` | Gear | [3], [4] | Ford manual copy, other model years; forum |
-| `2211B8` | Converter slip | [5] | Forum only |
-| `221442` | Barometric pressure | [4] | Forum only |
-
-This table covers the requests, not the formulas. Every formula is unverified.
-
 1. [ScanGauge, 7.3L diesel](https://www.scangauge.com/x-gauge-commands/7-3l-diesel/).
    Its TXD value is the header and request joined together.
 2. [Notes transcribing a 1995 Mustang manual](https://github.com/twhitehead/notes-obd2elm327edb)
-3. [Copy of a 2003/2004 Ford manual's identifier list](https://carloop.github.io/community/documents/200304PIDs.pdf),
-   not authenticated
-4. [Forum list of 7.3L identifiers](https://www.ford-trucks.com/forums/showthread.php?p=16005729)
-5. [Forum post on slip](https://www.ford-trucks.com/forums/showthread.php?p=14593947)

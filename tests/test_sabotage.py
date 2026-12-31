@@ -13,7 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = (HERE.parent / "sevenfree.py").read_text()
+PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json")
+SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 
 SABOTAGE = {
     "allowlist check removed": (
@@ -28,8 +29,35 @@ SABOTAGE = {
         "if (header, command) not in ALLOWLIST:",
         "if command not in {c for _, c in ALLOWLIST}:"),
     "extra allowlist entry": (
-        "SendGuard.test_allowlist_is_exactly_as_expected",
+        "SendGuard.test_allowlist_is_sealed_and_only_reads",
         '    ("", "ATRV"),\n', '    ("", "ATRV"),\n    ("C410F1", "04"),\n'),
+    "fixed rule removed": (
+        "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
+        "if not can_only_read(header, command):", "if False:"),
+    "fixed rule ignores the header": (
+        "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
+        "return header == FORD and bool(", "return bool("),
+    "fixed rule accepts any service": (
+        "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
+        '"22[0-9A-F]{4}", command', '"[0-9A-F]+", command'),
+    "fixed rule accepts longer requests": (
+        "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
+        "re.fullmatch(\"22", "re.match(\"22"),
+    "seal not checked by the logger": (
+        "Approving.test_hand_edited_allowlist_stops_everything",
+        "    if fingerprint(ALLOWLIST) != SEAL:", "    if False:"),
+    "unapproved requests not skipped": (
+        "Approving.test_changed_library_request_is_not_sent",
+        "if (spec.header, spec.command) in ALLOWLIST:", "if True:"),
+    "harmful requests can be approved": (
+        "Approving.test_harmful_requests_can_never_be_approved",
+        "if not sf.can_only_read(spec.header, spec.command):", "if False:"),
+    "approval without typing the request": (
+        "Approving.test_approval_needs_a_person_and_the_exact_request",
+        'to approve it: ") != spec.command:', 'to approve it: ") is None:'),
+    "approval without a person": (
+        "Approving.test_approval_needs_a_person_and_the_exact_request",
+        "if not sys.stdin.isatty():", "if False:"),
     "type check removed": (
         "SendGuard.test_disguised_text_is_refused",
         "if type(header) is not str or type(command) is not str:",
@@ -88,10 +116,12 @@ SABOTAGE = {
 }
 
 
-def run_test(source, name):
+def run_test(name, old="", new=""):
     with tempfile.TemporaryDirectory() as folder:
+        for file, text in SOURCE.items():
+            (Path(folder) / file).write_text(text.replace(old, new) if old
+                                             else text)
         copy = Path(folder) / "sevenfree.py"
-        copy.write_text(source)
         return subprocess.run(
             [sys.executable, "-m", "unittest", f"test_sevenfree.{name}"],
             cwd=HERE, env={**os.environ, "SEVENFREE": str(copy)},
@@ -102,10 +132,9 @@ class Sabotage(unittest.TestCase):
     def test_each_sabotage_is_caught(self):
         with ThreadPoolExecutor(4) as pool:
             # The same tests must pass on an undamaged copy.
-            controls = {test: pool.submit(run_test, SOURCE, test)
+            controls = {test: pool.submit(run_test, test)
                         for test in {entry[0] for entry in SABOTAGE.values()}}
-            damaged = {name: pool.submit(run_test, SOURCE.replace(old, new),
-                                         test)
+            damaged = {name: pool.submit(run_test, test, old, new)
                        for name, (test, old, new) in SABOTAGE.items()}
         for test, job in controls.items():
             with self.subTest(control=test):
@@ -113,7 +142,9 @@ class Sabotage(unittest.TestCase):
                                  job.result().stderr)
         for name, (test, old, _) in SABOTAGE.items():
             with self.subTest(name):
-                self.assertEqual(SOURCE.count(old), 1, "pattern is out of date")
+                self.assertEqual(sum(text.count(old)
+                                     for text in SOURCE.values()), 1,
+                                 "pattern is out of date")
                 done = damaged[name].result()
                 self.assertNotEqual(done.returncode, 0, f"NOT CAUGHT by {test}")
                 self.assertRegex(done.stderr, r"(?m)^(FAIL|ERROR): test_")

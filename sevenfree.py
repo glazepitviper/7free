@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """7free: read-only OBD logger for a 2002 Ford 7.3L diesel. See docs/DESIGN.md.
 
-Everything this program can send is in ALLOWLIST. Only Link.send() writes to
-the port.
+Everything this program can send is in allowlist.py. Only Link.send() writes to
+the port. pids.json describes requests; it cannot permit them.
 """
 import argparse
 import csv
+import hashlib
+import json
+import math
 import os
 import re
 import sys
@@ -14,6 +17,8 @@ import time
 from collections import namedtuple
 
 import serial
+
+from allowlist import ALLOWLIST, SEAL
 
 # While False, only pseudo-terminals (the fake adapter) can be opened. Changing
 # this needs the owner's approval of every vehicle request below.
@@ -23,43 +28,15 @@ FORD = "C410F1"  # header for Ford mode 22 reads
 
 SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
 
-ALLOWLIST = frozenset({
-    # (header, command). Adapter commands never reach the vehicle: header "".
-    ("", "ATZ"),
-    ("", "ATM0"),
-    ("", "ATTP1"),
-    ("", "ATH1"),
-    ("", "ATSHC410F1"),
-    ("", "ATRV"),
-    # Vehicle reads. All UNVERIFIED: simulation only.
-    ("C410F1", "2211B3"),
-    ("C410F1", "2211B8"),
-    ("C410F1", "221674"),
-    ("C410F1", "221310"),
-    ("C410F1", "221446"),
-    ("C410F1", "221434"),
-    ("C410F1", "221440"),
-    ("C410F1", "221442"),
-    ("C410F1", "221445"),
-})
+LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pids.json")
 
-Spec = namedtuple("Spec", "name header command size formula unit low high")
+# value = raw * scale + offset. size = data bytes expected. low/high = outside
+# this is not believable.
+Spec = namedtuple("Spec", "name header command size scale offset unit low high")
 Reading = namedtuple("Reading", "name value unit time source status")
 
-# size = data bytes expected. low/high = outside this is not believable.
-# Every formula is UNVERIFIED on a truck.
-SPECS = (
-    Spec("battery", "", "ATRV", 0, None, "V", 0, 20),
-    Spec("gear", FORD, "2211B3", 1, lambda n: n / 2, "gear", 0, 10),
-    Spec("slip", FORD, "2211B8", 2, lambda n: n / 4, "rpm", 0, 6000),
-    Spec("trans_temp", FORD, "221674", 2, lambda n: n / 8, "F", 0, 400),
-    Spec("oil_temp", FORD, "221310", 2, lambda n: n / 100 - 40, "C", -40, 200),
-    Spec("icp", FORD, "221446", 2, lambda n: n * 0.57, "psi", 0, 5000),
-    Spec("ipr", FORD, "221434", 1, lambda n: n * 0.39063, "%", 0, 100),
-    Spec("map", FORD, "221440", 2, lambda n: n * 0.03625, "psi_abs", 0, 75),
-    Spec("baro", FORD, "221442", 2, lambda n: n * 0.03625, "psi_abs", 5, 20),
-    Spec("ebp", FORD, "221445", 2, lambda n: n * 0.03625, "psi_abs", 0, 75),
-)
+# The adapter's own reading. It never reaches the vehicle.
+BATTERY = Spec("battery", "", "ATRV", 0, 1, 0, "V", 0, 20)
 
 ECHO_TIMEOUT = 1.0
 PROMPT_TIMEOUT = 5.0
@@ -70,6 +47,64 @@ MIN_CYCLE = 0.5      # do not poll the whole list more often than this
 
 class Fatal(Exception):
     """Stop sending and exit."""
+
+
+def fingerprint(entries):
+    text = "\n".join(f"{header} {command}" for header, command in sorted(entries))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def can_only_read(header, command):
+    """A fixed rule, whatever the allowlist says: our own adapter commands, or
+    service 22 (read by identifier) with exactly one identifier."""
+    if header == "":
+        return command in SETUP or command == BATTERY.command
+    return header == FORD and bool(re.fullmatch("22[0-9A-F]{4}", command))
+
+
+class LibraryError(Exception):
+    """pids.json cannot be used as it is."""
+
+
+def load_library(path=LIBRARY):
+    """Return {name: (Spec, whole entry)}. Data only: nothing here is code, and
+    nothing here gives permission to send."""
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("a name appears twice")
+        return dict(pairs)
+
+    library, requests, name = {}, set(), "file"
+    try:
+        with open(path, encoding="utf-8") as file:
+            entries = json.load(file, object_pairs_hook=unique)
+        for name, entry in entries.items():
+            spec = Spec(name, FORD, entry["request"], entry["bytes"],
+                        *(entry[key] for key in Spec._fields[4:]))
+            numbers = (spec.scale, spec.offset, spec.low, spec.high)
+            if not re.fullmatch("[a-z][a-z0-9_]*", name) or name == "battery":
+                raise ValueError("bad name")
+            if not re.fullmatch("([0-9A-F]{2})+", spec.command):
+                raise ValueError("request must be pairs of 0-9 and A-F")
+            if spec.command in requests:
+                raise ValueError("another entry has the same request")
+            if type(spec.size) is not int or not 1 <= spec.size <= 4:
+                raise ValueError("bytes must be 1 to 4")
+            if not all(type(n) in (int, float) and math.isfinite(n)
+                       for n in numbers) or not spec.scale:
+                raise ValueError("scale, offset, low and high must be numbers")
+            if spec.low >= spec.high:
+                raise ValueError("low must be below high")
+            if not (spec.unit.isascii() and spec.unit.isprintable()):
+                raise ValueError("unit must be plain text")
+            requests.add(spec.command)
+            library[name] = spec, entry
+    except KeyError as error:
+        raise LibraryError(f"pids.json: {name}: {error} is missing") from None
+    except (OSError, ValueError, TypeError, AttributeError,
+            OverflowError) as error:
+        raise LibraryError(f"pids.json: {name}: {error}") from None
+    return library
 
 
 class RawLog:
@@ -106,6 +141,8 @@ class Link:
             self.fail("REFUSED: not plain text")
         if (header, command) not in ALLOWLIST:
             self.fail(f"REFUSED: {(header[:40], command[:40])!r}")
+        if not can_only_read(header, command):
+            self.fail(f"REFUSED: not a known read: {(header, command)!r}")
         if header and header != self.header:
             self.fail(f"REFUSED: adapter header is {self.header!r}")
         if self.dead or not self.ready or self.port.in_waiting:
@@ -205,7 +242,8 @@ def decode(spec, reply):
         # Reply: priority, to F1 (us), from 10 (PCM), 62, request echoed.
         if frame[1:6] != b"\xf1\x10\x62" + bytes.fromhex(spec.command[2:]):
             raise ValueError("not a reply to this request")
-        value = spec.formula(int.from_bytes(frame[6:-1], "big"))
+        value = (int.from_bytes(frame[6:-1], "big") * spec.scale
+                 + spec.offset)
     if not spec.low <= value <= spec.high:
         raise ValueError("not believable")
     return round(value, 3)
@@ -233,13 +271,13 @@ def take_reading(link, spec, last):
     return last[spec.name]
 
 
-def run(link, table, cycles):
+def run(link, table, specs, cycles):
     link.start()
     last = {}
     done = 0
     while not cycles or done < cycles:
         begun = time.monotonic()
-        for spec in SPECS:
+        for spec in specs:
             reading = take_reading(link, spec, last)
             table.writerow([f"{time.monotonic():.6f}", reading.name,
                             "" if reading.value is None else reading.value,
@@ -272,6 +310,19 @@ def main():
             "/dev/pts/"):
         sys.exit("REFUSED: real serial ports are not approved yet")
 
+    if fingerprint(ALLOWLIST) != SEAL:
+        sys.exit("REFUSED: allowlist.py was changed without approve.py")
+    try:
+        library = load_library()
+    except LibraryError as error:
+        sys.exit(f"REFUSED: {error}")
+    specs = [BATTERY]
+    for spec, _ in library.values():
+        if (spec.header, spec.command) in ALLOWLIST:
+            specs.append(spec)
+        else:
+            print(f"Skipping {spec.name}: {spec.command} is not approved")
+
     out = make_run_folder()
     print(f"Logging to {out}", flush=True)
     raw = RawLog(os.path.join(out, "raw.log"))
@@ -283,7 +334,7 @@ def main():
         try:
             with serial.Serial(args.port, args.baud, timeout=0.1,
                                exclusive=True) as port:
-                run(Link(port, raw), table, args.cycles)
+                run(Link(port, raw), table, specs, args.cycles)
         except Fatal as error:
             sys.exit(f"STOPPED: {error}")
         except OSError as error:  # includes serial.SerialException

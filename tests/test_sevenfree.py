@@ -33,9 +33,11 @@ PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
 EXPECTED = sf.ALLOWLIST
 # Written out by hand, on purpose: these never change when a PID is approved.
 ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
+GENERIC = {("616AF1", "010C"), ("616AF1", "010D")}
 HARMFUL = ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10", "2701",
            "2F1434", "301434", "3181", "3281", "34", "36", "3B1434", "0902",
-           "03", "010C", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
+           "03", "0100", "0101", "010C", "010D", "010C1", "010C0D", "0C",
+           "010c", "0904", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
            "2211B3\r", "2211B3\n", "2211B3\r04", "22 11 B3", "\uff12211B3",
            "ATSP1", "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz")
 COMMANDS = {command for _, command in EXPECTED}
@@ -134,15 +136,18 @@ class SendGuard(Case):
     def test_allowlist_is_sealed_and_only_reads(self):
         self.assertIs(type(sf.ALLOWLIST), frozenset)
         self.assertEqual(sf.fingerprint(sf.ALLOWLIST), sf.SEAL)
-        self.assertEqual({c for h, c in sf.ALLOWLIST if h == ""}, ADAPTER)
+        self.assertEqual({c for h, c in sf.ALLOWLIST if h == ""},
+                         ADAPTER | {"ATSH616AF1"})
         for header, command in sf.ALLOWLIST:
-            if header:
+            if header and (header, command) not in GENERIC:
                 self.assertEqual(header, "C410F1")
                 self.assertRegex(command, r"\A22[0-9A-F]{4}\Z")
 
     def test_fixed_rule_holds_even_if_the_list_is_bad(self):
         pairs = {(h, c) for c in HARMFUL for h in ("", "C410F1", "616AF1")}
-        pairs |= {("616AF1", "2211B3"), ("", "2211B3"), ("C410F1", "ATZ")}
+        pairs |= {("616AF1", "2211B3"), ("", "2211B3"), ("C410F1", "ATZ"),
+                  ("", "ATSH6C10F1"), ("", "ATSH")}
+        pairs -= GENERIC
         with mock.patch.object(sf, "ALLOWLIST", frozenset(pairs)):
             for header, command in pairs:
                 link = self.link()
@@ -155,6 +160,7 @@ class SendGuard(Case):
     def test_every_allowed_pair_is_sent_exactly(self):
         for header, command in EXPECTED:
             link = self.link()
+            link.header = header or "C410F1"
             link.send(header, command)
             self.assertEqual(link.port.written, command.encode() + b"\r")
 
@@ -177,6 +183,25 @@ class SendGuard(Case):
         with self.assertRaises(sf.Fatal):
             link.send("C410F1", "2211B3")
         self.assertEqual(link.port.written, b"")
+
+    def test_header_is_unknown_until_a_switch_is_accepted(self):
+        link = self.link()
+        link.use_header("C410F1")  # already set: nothing to send
+        self.assertEqual(link.port.written, b"")
+        link.use_header("616AF1")
+        self.assertEqual(link.port.written, b"ATSH616AF1\r")
+        link.send("616AF1", "010C")
+        for answer in (b"\r?\r\r>", b"\rOK\rOK\r\r>", b"\r\r>"):
+            link = self.link()
+            link.port.answer = answer
+            with self.assertRaisesRegex(sf.Fatal, "was not accepted"):
+                link.use_header("616AF1")
+            self.assertEqual(link.header, "")
+        link = self.link()
+        link.send("", "ATSH616AF1")  # sent without use_header()
+        with self.assertRaises(sf.Fatal):
+            link.send("C410F1", "2211B3")
+        self.assertEqual(link.port.written, b"ATSH616AF1\r")
 
     def test_nothing_is_sent_without_a_prompt(self):
         link = self.link()
@@ -273,11 +298,26 @@ class Decoding(Case):
     def test_values_worked_out_by_hand(self):
         want = {"battery": 12.6, "gear": 4, "slip": 5, "trans_temp": 180,
                 "oil_temp": 90, "icp": 499.89, "ipr": 10.156, "map": 14.718,
-                "baro": 14.718, "ebp": 14.79}
+                "baro": 14.718, "ebp": 14.79, "rpm": 1900, "speed": 80}
         for name in want:
             spec = self.spec(name)
             reply = f"\r{answer_for(spec.command)}\r\r"
             self.assertAlmostEqual(sf.decode(spec, reply), want[spec.name], 2)
+
+    def test_a_captured_rpm_reply(self):
+        """Posted on a Ford Explorer forum, and its checksum is right:
+        explorerforum.com/forums/threads/183165"""
+        self.assertEqual(
+            sf.decode(self.spec("rpm"), "\r41 6B 10 41 0C 00 00 DC\r\r"), 0)
+
+    def test_bad_generic_replies_are_never_values(self):
+        for reply in (frame("010C", "1DB0", "486B10"),
+                      frame("010C", "1DB0", "416B18"),
+                      frame("010C", "1DB0", "C4F110"), frame("010D", "50"),
+                      frame("010C", "1D"), frame("010C", "1DB000"),
+                      frame("010C", "FFFF"), frame("221DB0", "1DB0")):
+            with self.assertRaises(ValueError, msg=reply):
+                sf.decode(self.spec("rpm"), reply)
 
     def test_bad_replies_are_never_values(self):
         gear = self.spec("gear")
@@ -378,6 +418,15 @@ class Choosing(Case):
             with self.subTest(name):
                 sf.choose(library, sf.load_set(name))
 
+    def test_header_is_switched_only_when_needed(self):
+        done = self.choose("--pids", "rpm,speed,gear")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual([row["value"] for row in self.rows()[1:]],
+                         ["1900.0", "80", "4.0"])
+        self.assertEqual(self.fake.received.decode().split("\r")[5:-1],
+                         ["ATRV", "ATSH616AF1", "010C", "010D", "ATSHC410F1",
+                          "2211B3"])
+
     def test_bad_choices_send_nothing(self):
         for number, args in enumerate((
                 ["--pids", "nothing"], ["--pids", ""], ["--pids", "gear,"],
@@ -464,7 +513,8 @@ class Approving(Case):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.out = self.dir / "second"
         fake, done = self.session(
-            synthetic() + exchange("220001", frame("220001", "08")))
+            synthetic() + exchange("ATSHC410F1", "OK")
+            + exchange("220001", frame("220001", "08")))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(b"220001\r", fake.received)
         self.assertEqual(self.rows()[-1]["value"], "4.0")
@@ -472,11 +522,22 @@ class Approving(Case):
         self.assertEqual(self.approve("--revoke", "220001").returncode, 0)
         self.assert_unchanged()
 
+    def test_generic_header_goes_with_its_last_request(self):
+        for request in ("010C", "010D"):
+            self.assertIn("616AF1", (self.copy / "allowlist.py").read_text())
+            self.assertEqual(self.approve("--revoke", request).returncode, 0)
+        self.assertNotIn("616AF1", (self.copy / "allowlist.py").read_text())
+        done = self.approve("rpm", typed="010C")
+        self.assertIn("ATSH616AF1", done.stdout)
+        text = (self.copy / "allowlist.py").read_text()
+        self.assertIn('("", "ATSH616AF1")', text)
+        self.assertNotIn("010D", text)
+
     def test_harmful_requests_can_never_be_approved(self):
         for request, words in (("04", "CLEARS STORED CODES"),
                                ("1434", "CLEARS STORED CODES"),
                                ("11B3", "RESETS"), ("3B1434", "WRITES"),
-                               ("0902", "not a read"),
+                               ("0902", "not a read"), ("0101", "NEVER"),
                                ("2211B300", "NEVER")):
             with self.subTest(request):
                 self.add("extra", request)
@@ -574,10 +635,10 @@ class Sessions(Case):
             (1, "2211B3"): exchange("2211B3", junk)}), 2)
         self.assertEqual(done.returncode, 0)
         rows = self.rows()
-        self.assertEqual(rows[11]["name"], "gear")
-        self.assertEqual((rows[11]["value"], rows[11]["status"]),
+        self.assertEqual(rows[len(SYNTHETIC) + 1]["name"], "gear")
+        self.assertEqual((rows[len(SYNTHETIC) + 1]["value"], rows[len(SYNTHETIC) + 1]["status"]),
                          ("", "invalid"))
-        self.assertEqual(rows[12]["status"], "good")
+        self.assertEqual(rows[len(SYNTHETIC) + 2]["status"], "good")
 
     def stops(self, command, events, message):
         fake, done = self.log(synthetic(1, {(0, command): events}))
@@ -703,7 +764,8 @@ class OutsideWitness(Case):
                 calls += 1
             else:  # no other kind of call may mention the port
                 self.assertNotIn(fake.path, line)
-        self.assertEqual(calls, 2 * (5 + 2 * len(SYNTHETIC)))
+        self.assertEqual(calls, sum(way == ">" for _, way, _
+                                    in synthetic(2)))
         self.assertEqual(sent, self.raw_sent())
         self.assertEqual(sent, fake.received)
         self.assert_only_allowed(sent)

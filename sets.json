@@ -1,4 +1,4 @@
 {
-  "towing": ["gear", "slip", "trans_temp", "oil_temp", "map"],
+  "towing": ["rpm", "speed", "gear", "slip", "trans_temp", "oil_temp", "map"],
   "injection": ["oil_temp", "icp", "ipr"]
 }

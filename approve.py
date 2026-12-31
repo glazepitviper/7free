@@ -31,7 +31,7 @@ HARMFUL = {
 def verdict(spec, allowed):
     if not sf.can_only_read(spec.header, spec.command):
         service = spec.command[:2]
-        why = HARMFUL.get(service, "is not a read this program knows")
+        why = HARMFUL.get(service, "is not a read this program allows")
         return f"NEVER: service {service} {why}"
     if (spec.header, spec.command) in allowed:
         return "approved"
@@ -71,16 +71,22 @@ def approve(name, library, allowed, ask=input):
     print(f"  {'status':12} {state}")
     if state != "not approved":
         sys.exit(0 if state == "approved" else f"REFUSED: {state}")
-    print("Service 22 is a read. That does not prove this PCM takes it calmly.")
+    print("This is a read. That does not prove this PCM takes it calmly.")
+    if spec.header != sf.FORD:
+        print(f"It also needs the adapter command ATSH{spec.header}.")
     if ask(f"Type {spec.command} to approve it: ") != spec.command:
         sys.exit("Not approved. Nothing changed.")
-    return allowed | {(spec.header, spec.command)}
+    return allowed | {(spec.header, spec.command), ("", "ATSH" + spec.header)}
 
 
 def revoke(command, allowed):
-    if (sf.FORD, command) not in allowed:
+    header = sf.header_for(command)
+    if (header, command) not in allowed:
         sys.exit(f"{ascii(command)} is not an approved vehicle request")
-    return allowed - {(sf.FORD, command)}
+    left = allowed - {(header, command)}
+    if header != sf.FORD and header not in {h for h, _ in left}:
+        left -= {("", "ATSH" + header)}  # nothing uses that header now
+    return left
 
 
 def main():

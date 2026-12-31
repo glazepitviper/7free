@@ -8,9 +8,12 @@ ALLOWLIST = frozenset({
     ("", "ATH1"),
     ("", "ATM0"),
     ("", "ATRV"),
+    ("", "ATSH616AF1"),
     ("", "ATSHC410F1"),
     ("", "ATTP1"),
     ("", "ATZ"),
+    ("616AF1", "010C"),  # rpm
+    ("616AF1", "010D"),  # speed
     ("C410F1", "2211B3"),  # gear
     ("C410F1", "2211B8"),  # slip
     ("C410F1", "221310"),  # oil_temp
@@ -21,4 +24,4 @@ ALLOWLIST = frozenset({
     ("C410F1", "221446"),  # icp
     ("C410F1", "221674"),  # trans_temp
 })
-SEAL = "bb75c07f320c38440af50976538a1fb8640fdd676f54ca222ffd4f5da30ad019"
+SEAL = "710b011107bb5536d82fd374799d15d3f16fad575ee91622766da3dbc207bc08"

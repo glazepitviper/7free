@@ -16,12 +16,18 @@ From the [ELM327 datasheet](https://cdn.sparkfun.com/assets/learn_tutorials/8/3/
 | `ATTP1` | Try protocol 1, J1850 PWM. Without an `A` it does not search | 10, 25-27 |
 | `ATH1` | Show headers and checksum in replies | 10, 17 |
 | `ATSHC410F1` | Set the three header bytes | 10, 24, 38 |
+| `ATSH616AF1` | The same, for the two standard requests | 10, 24, 38 |
 | `ATRV` | Read the adapter's input voltage | 9, 23 |
 
 Protocol 0 (automatic) is avoided because a search ignores the header we set and
 sends its own `01 00` request (page 36).
 
 ## Truck requests
+
+- **Service `01`**, standard OBD-II current data, with header `616AF1`. Only `010C` and
+  `010D` are used. A reply starts `41 6B 10 41`: see a
+  [capture on a Ford Explorer forum](https://www.explorerforum.com/forums/threads/running-koeo-koer-using-a-generic-scantool-elm327.183165/),
+  whose checksum agrees with ours. Not yet seen on this truck.
 
 `2211B3` is service `22` plus the identifier `11B3`.
 

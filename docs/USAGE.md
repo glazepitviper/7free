@@ -98,7 +98,7 @@ Then, in the other terminal:
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,
    `ATH1` and `ATSHC410F1`.
 2. Reads the battery voltage, then the chosen PIDs in turn (every approved entry in
-   `pids.json`, unless you chose), no more than one full cycle every 0.5 s.
+   `pids.json`, unless you chose), changing the adapter's header when needed, no more than one full cycle every 0.5 s.
 3. Prints any entries it skips, what it reads and the run's folder at the start, then nothing while it works. To watch:
    `tail -f logs/RUN/readings.csv`
 

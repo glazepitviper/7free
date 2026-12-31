@@ -24,7 +24,7 @@ In another, run the logger, using that port:
 .venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
-Expect: one line naming this run's new folder under `logs/`, with a `readings.csv` with 30 rows, all `good`. Leave the fake running, unless an attack says otherwise.
+Expect: one line naming this run's new folder under `logs/`, with a `readings.csv` with 36 rows, all `good`. Leave the fake running, unless an attack says otherwise.
 
 ## Attacks
 

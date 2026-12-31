@@ -24,7 +24,11 @@ from allowlist import ALLOWLIST, SEAL
 # this needs the owner's approval of every vehicle request below.
 TRUCK_APPROVED = False
 
-FORD = "C410F1"  # header for Ford mode 22 reads
+FORD = "C410F1"     # header for Ford reads, service 22
+GENERIC = "616AF1"  # header for standard OBD-II reads, service 01
+
+# The only service 01 requests that can ever be sent: engine and road speed.
+GENERIC_READS = frozenset({(GENERIC, "010C"), (GENERIC, "010D")})
 
 SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
 
@@ -58,10 +62,17 @@ def fingerprint(entries):
 
 def can_only_read(header, command):
     """A fixed rule, whatever the allowlist says: our own adapter commands, or
-    service 22 (read by identifier) with exactly one identifier."""
+    service 22 (read by identifier) with exactly one identifier, or one of
+    GENERIC_READS."""
     if header == "":
-        return command in SETUP or command == BATTERY.command
+        return command in (*SETUP, BATTERY.command, "ATSH" + GENERIC)
+    if (header, command) in GENERIC_READS:
+        return True
     return header == FORD and bool(re.fullmatch("22[0-9A-F]{4}", command))
+
+
+def header_for(command):
+    return GENERIC if command.startswith("01") else FORD
 
 
 class LibraryError(Exception):
@@ -84,7 +95,8 @@ def load_library(path=LIBRARY):
     library, requests, name = {}, set(), "file"
     try:
         for name, entry in read_json(path).items():
-            spec = Spec(name, FORD, entry["request"], entry["bytes"],
+            spec = Spec(name, header_for(entry["request"]), entry["request"],
+                        entry["bytes"],
                         *(entry[key] for key in Spec._fields[4:]))
             numbers = (spec.scale, spec.offset, spec.low, spec.high)
             if not re.fullmatch("[a-z][a-z0-9_]*", name) or name == "battery":
@@ -184,6 +196,8 @@ class Link:
             self.fail(f"REFUSED: adapter header is {self.header!r}")
         if self.dead or not self.ready or self.port.in_waiting:
             self.fail("REFUSED: adapter is not at its prompt")
+        if command.startswith("ATSH"):
+            self.header = ""  # unknown until the adapter accepts the new one
         self.ready = False
         for part in (command.encode("ascii"), b"\r"):
             self.raw.write(">", part)
@@ -191,6 +205,14 @@ class Link:
             if part != b"\r":
                 self.check_echo(part)
         return self.read_reply()
+
+    def use_header(self, header):
+        """Switch the adapter to another vehicle header, if need be."""
+        if header != self.header:
+            lines = split_lines(self.send("", "ATSH" + header))
+            if lines != ["OK"]:
+                self.fail(f"header {header} was not accepted: {lines!r}")
+            self.header = header
 
     def receive(self, limit):
         data = self.port.read(limit)
@@ -272,14 +294,19 @@ def decode(spec, reply):
         if not re.fullmatch(r"[0-9A-F]{2}( [0-9A-F]{2})*", lines[0]):
             raise ValueError("not hex bytes")
         frame = bytes.fromhex(lines[0])
-        if len(frame) != 7 + spec.size:
+        # Reply to 22: priority, to F1 (us), from 10 (PCM), 62, request echoed.
+        # Reply to 01: 41 6B, from 10 (PCM), 41, request echoed.
+        start = 0 if spec.header == GENERIC else 1
+        origin = b"\x41\x6b\x10\x41" if start == 0 else b"\xf1\x10\x62"
+        expected = origin + bytes.fromhex(spec.command[2:])
+        data = start + len(expected)  # where the data bytes begin
+        if len(frame) != data + spec.size + 1:
             raise ValueError("wrong length")
         if crc_j1850(frame[:-1]) != frame[-1]:
             raise ValueError("bad checksum")
-        # Reply: priority, to F1 (us), from 10 (PCM), 62, request echoed.
-        if frame[1:6] != b"\xf1\x10\x62" + bytes.fromhex(spec.command[2:]):
+        if frame[start:data] != expected:
             raise ValueError("not a reply to this request")
-        value = (int.from_bytes(frame[6:-1], "big") * spec.scale
+        value = (int.from_bytes(frame[data:-1], "big") * spec.scale
                  + spec.offset)
     if not spec.low <= value <= spec.high:
         raise ValueError("not believable")
@@ -288,6 +315,8 @@ def decode(spec, reply):
 
 def take_reading(link, spec, last):
     """Poll one item. last maps each name to its latest good Reading."""
+    if spec.header:
+        link.use_header(spec.header)
     reply = link.send(spec.header, spec.command)
     now = time.monotonic()
     if "BUS" in reply or "FB ERROR" in reply:

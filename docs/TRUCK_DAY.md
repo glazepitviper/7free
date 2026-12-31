@@ -23,8 +23,7 @@ for review.
 ## Before the day
 
 - [ ] Every request in `ALLOWLIST` approved, and the approval committed
-- [ ] The adapter (OBDLink SX) works with this laptop, and its commands echo,
-      tested on a bench. Working with FORScan does not prove the echo
+- [ ] This laptop detects the adapter (OBDLink SX) when it is plugged in by USB
 - [ ] The SX plugs straight into the truck, with no extension or splitter. Its
       pins are straight and clean. With a meter: 2 and 10 are not connected to
       each other or to 4, 5 or 16
@@ -42,6 +41,9 @@ for review.
 2. Key off. Unplug the Edge. You now have no EGT reading.
 3. Plug in the adapter. Key on, engine off. Any new warning light? Stop.
 4. Run the logger for 5 cycles. Stop. Key off. Read the raw log.
+   This is the first test of the adapter's echo. If the logger stops with
+   `BAD ECHO` during setup, no request has reached the truck. Do not retry.
+   Unplug the adapter and keep the log.
 5. Compare with what is expected:
 
 | Reading | Key on, engine off |

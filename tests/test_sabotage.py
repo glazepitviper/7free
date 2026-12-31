@@ -13,7 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json")
+PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
+           "sets.json")
 SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 
 SABOTAGE = {
@@ -49,6 +50,12 @@ SABOTAGE = {
     "unapproved requests not skipped": (
         "Approving.test_changed_library_request_is_not_sent",
         "if (spec.header, spec.command) in ALLOWLIST:", "if True:"),
+    "unapproved requests can be chosen": (
+        "Choosing.test_unapproved_pid_cannot_be_chosen",
+        "if (spec.header, spec.command) not in ALLOWLIST:", "if False:"),
+    "choice of PIDs ignored": (
+        "Choosing.test_only_the_chosen_pids_are_sent",
+        'names = args.pids.split(",")', "names = list(library)"),
     "harmful requests can be approved": (
         "Approving.test_harmful_requests_can_never_be_approved",
         "if not sf.can_only_read(spec.header, spec.command):", "if False:"),

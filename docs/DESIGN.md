@@ -56,7 +56,7 @@ Setup, in this order:
 | `ATSHC410F1` | Header for Ford reads |
 
 Polling: `ATRV` (voltage at the adapter), then each approved entry in `pids.json`,
-with header `C410F1`. The whole list is polled at most twice a second.
+or those chosen with `--pids` or `--set`, with header `C410F1`. The whole list is polled at most twice a second.
 Sources: [SOURCES.md](SOURCES.md) and `pids.json`.
 
 **Every vehicle request is unverified** and used only in simulation for now. A
@@ -109,7 +109,8 @@ name does: the local date and time it started. Logs stay out of git.
 ## Testing without a truck
 
 A fake adapter on a pseudo-terminal replays raw logs with their original timing.
-Invented data is labelled SYNTHETIC. The tests cover refused commands, garbage,
+Run by hand without a log, it answers any
+request. Invented data is labelled SYNTHETIC. The tests cover refused commands, garbage,
 timeouts, unplugging, `kill -9`, damaged echoes and random input to `send()`. A
 sabotage test weakens the guard and checks that the suite then fails. strace
 independently records every write, and those bytes must match both the raw log

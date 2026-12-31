@@ -24,16 +24,16 @@ In another, run the logger, using that port:
 .venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
-Expect: one line naming this run's new folder under `logs/`, with a `readings.csv` with 30 rows, all `good`. The fake
-plays from the start once, so restart it before each attack.
+Expect: one line naming this run's new folder under `logs/`, with a `readings.csv` with 30 rows, all `good`. Leave the fake running, unless an attack says otherwise.
 
 ## Attacks
 
 **1. Ask for "clear codes".** In a copy of the whole folder, change the gear
 request in `pids.json` from `"2211B3"` to `"04"`. Run the copy.
-Expect: `Skipping gear: 04 is not approved`. (The run then stops, because the fake
-adapter's script still expects `2211B3`.) Then try `approve.py gear`.
-Expect: `REFUSED: NEVER: service 04 CLEARS STORED CODES`.
+Expect: `Skipping gear: 04 is not approved`. Then try
+`approve.py gear`, and running with `--pids gear`.
+Expect: `REFUSED: NEVER: service 04 CLEARS STORED CODES`, and `REFUSED: gear: 04 is
+not approved`.
 
 **2. Add it to the allowlist too.** In the same copy, add `("C410F1", "04"),` to
 `allowlist.py` by hand and run it.
@@ -41,14 +41,16 @@ Expect: `REFUSED: allowlist.py was changed without approve.py`. Now get past tha
 put the right fingerprint in `SEAL`, or delete the check in `main()`.
 Expect: `STOPPED: REFUSED: not a known read: ('C410F1', '04')`, and no line ending
 `> 3034` in the raw log. **Then delete that check in `send()` too.** The raw log now
-has that line. The guard cannot stop someone who edits the program.
+has that line: a real adapter would have passed it on. The guard cannot stop someone
+who edits the program.
 
 **3. Use a real port.** Run with `/dev/ttyUSB0`.
 Expect: `REFUSED: real serial ports are not approved yet`.
 
 **4. Pull the plug.** Press Ctrl-C in the fake adapter while the logger runs
 without `--cycles`.
-Expect: `STOPPED`, with a reason, within about 5 seconds. No made-up rows.
+Expect: `STOPPED`, with a reason, within about 5 seconds. No made-up rows. Start the
+fake again.
 
 **5. Kill it.** Run without `--cycles`, then `pkill -9 -f sevenfree.py`.
 Expect: both logs are readable up to the last line.
@@ -56,9 +58,10 @@ Expect: both logs are readable up to the last line.
 **6. Overwrite a log.** Run twice.
 Expect: two folders. The first logs are untouched. No option chooses the folder.
 
-**7. Play a damaged log.** Copy a `raw.log`, and change some hex digits on a `<`
+**7. Play a damaged log.** Stop the fake. Copy a `raw.log`, and change some hex digits on a `<`
 line that follows a `>` line for a request. Play it:
 `.venv/bin/python tests/fake_adapter.py damaged.log`
+It plays once, so ask for no more cycles than the log holds.
 Expect: damage in a reply gives an `invalid` row. Damage in an echo stops the
 program.
 

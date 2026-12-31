@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fake_adapter import (SYNTHETIC, FakeAdapter, answer_for, crc, exchange,
+from fake_adapter import (SYNTHETIC, AnsweringAdapter, FakeAdapter, answer_for, crc, exchange,
                           frame, load, synthetic)
 
 HERE = Path(__file__).resolve().parent
@@ -28,7 +28,8 @@ sys.path.insert(0, str(LOGGER.parent))
 import approve  # noqa: E402
 import sevenfree as sf  # noqa: E402
 
-PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json")
+PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
+           "sets.json")
 EXPECTED = sf.ALLOWLIST
 # Written out by hand, on purpose: these never change when a PID is approved.
 ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
@@ -335,6 +336,76 @@ class Library(Case):
                      f'{{"gear": {one}, "also": {one}}}'):
             with self.subTest(text[:30]), self.assertRaises(sf.LibraryError):
                 self.load(text)
+
+
+class Choosing(Case):
+    """--pids and --set, against an adapter that answers anything."""
+
+    def choose(self, *args):
+        self.fake = AnsweringAdapter()
+        self.addCleanup(self.fake.stop)
+        self.fake.start()
+        self.out.mkdir()
+        done = subprocess.run([*self.command(self.fake.path, 1), *args],
+                              cwd=self.out, capture_output=True, text=True,
+                              timeout=30)
+        self.fake.stop()
+        return done
+
+    def assert_reads(self, names, *args):
+        done = self.choose(*args)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        rows = self.rows()
+        self.assertEqual([row["name"] for row in rows], names)
+        self.assertEqual({row["status"] for row in rows}, {"good"})
+        polled = self.fake.received.decode().split("\r")[5:-1]
+        self.assertEqual(polled, [row["source"].split()[-1] for row in rows])
+
+    def test_only_the_chosen_pids_are_sent(self):
+        self.assert_reads(["battery", "slip", "gear"], "--pids", "slip,gear")
+
+    def test_battery_alone_sends_nothing_to_the_truck(self):
+        self.assert_reads(["battery"], "--pids", "battery")
+        self.assertNotIn(b"\r22", self.fake.received)
+
+    def test_a_named_set(self):
+        self.assert_reads(["battery", "oil_temp", "icp", "ipr"],
+                          "--set", "injection")
+
+    def test_every_set_can_be_used(self):
+        library = sf.load_library()
+        for name in sf.read_json(sf.SETS):
+            with self.subTest(name):
+                sf.choose(library, sf.load_set(name))
+
+    def test_bad_choices_send_nothing(self):
+        for number, args in enumerate((
+                ["--pids", "nothing"], ["--pids", ""], ["--pids", "gear,"],
+                ["--pids", "gear,gear"], ["--pids", "2211B3"],
+                ["--pids", "gear, slip"], ["--set", "nothing"], ["--set", ""],
+                ["--pids", "gear", "--set", "towing"])):
+            with self.subTest(args):
+                self.out = self.dir / f"bad{number}"
+                done = self.choose(*args)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertEqual(self.fake.received, b"")
+                self.assertFalse((self.out / "logs").exists())
+
+    def test_unapproved_pid_cannot_be_chosen(self):
+        library = sf.load_library()
+        spec, entry = library["gear"]
+        library["extra"] = spec._replace(name="extra", command="220001"), entry
+        with self.assertRaisesRegex(sf.LibraryError, "not approved"):
+            sf.choose(library, ["gear", "extra"])
+
+    def test_bad_set_files_are_refused(self):
+        path = self.dir / "sets.json"
+        for text in ("", "[]", "1", '{"a": "gear"}', '{"a": [1]}',
+                     '{"a": null}', '{"a": ["gear"], "a": ["slip"]}'):
+            path.write_text(text)
+            with self.subTest(text), self.assertRaises(sf.LibraryError):
+                sf.load_set("a", path)
 
 
 class Approving(Case):

@@ -4,9 +4,21 @@
 |---|---|---|
 | `pids.json` | What do we know about a request? | Edit it |
 | `allowlist.py` | What may be sent? | Only with `approve.py` |
+| `sets.json`, `--pids` | What do I want this run? | Edit it, or type it |
 
-The library never gives permission. The logger reads every library entry whose
-request is on the allowlist, in file order, and says which ones it skips.
+The library and the choice never give permission. A choice only narrows what is
+already approved.
+
+- **No choice:** the logger reads every library entry whose request is on the
+  allowlist, in file order, and says which ones it skips.
+- **`--pids gear,slip` or `--set towing`:** it reads just those, in that order. An
+  unknown or unapproved name stops the run before anything is sent.
+
+Battery voltage is always read. Fewer PIDs do not raise the rate above twice a
+second, which is a fixed limit, but they do put less traffic on the truck's bus.
+
+`sets.json` maps a set's name to a list of PID names. The two sets in it are
+examples to change as you like.
 
 ## An entry
 

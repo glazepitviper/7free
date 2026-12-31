@@ -16,13 +16,16 @@ python3 -m venv .venv
 
 ## Command line
 
-    sevenfree.py [-h] [--baud {38400,115200}] [--cycles CYCLES] port
+    sevenfree.py [-h] [--baud {38400,115200}] [--cycles CYCLES]
+                 [--pids NAME,NAME | --set NAME] port
 
 | Parameter | Required | Default | What it does |
 |---|---|---|---|
 | `port` | yes | | Serial port of the adapter. For now it must resolve to `/dev/pts/N`. |
 | `--baud` | no | `115200` | Port speed: `38400` or `115200`. It makes no difference to the fake adapter. The logger never changes the speed stored in the adapter. |
-| `--cycles` | no | `0` | How many times to read the whole list. `0` means until Ctrl-C. Do not use a negative number: the adapter is set up, but nothing is read. |
+| `--cycles` | no | `0` | How many times to read the chosen list. `0` means until Ctrl-C. Do not use a negative number: the adapter is set up, but nothing is read. |
+| `--pids` | no | all approved | Read only these entries of `pids.json`: names with commas and no spaces. |
+| `--set` | no | | Read only the entries in this set of `sets.json`. Not with `--pids`. |
 | `-h`, `--help` | no | | Print the usage and exit. |
 
 No option adds a request or turns off a check. What can be sent is fixed in
@@ -37,9 +40,8 @@ data is SYNTHETIC (invented).
 .venv/bin/python tests/fake_adapter.py
 ```
 
-The examples use `/dev/pts/2`; use the port it printed. Restart the fake adapter
-before each run, because it plays its script once. It holds 1000 cycles; a run
-that goes past them ends with `STOPPED`.
+The examples use `/dev/pts/2`; use the port it printed. It keeps answering, so one
+fake adapter serves any number of runs.
 
 Three cycles, then exit:
 
@@ -53,6 +55,24 @@ Run until Ctrl-C:
 .venv/bin/python sevenfree.py /dev/pts/2
 ```
 
+Only gear and slip:
+
+```bash
+.venv/bin/python sevenfree.py /dev/pts/2 --pids gear,slip --cycles 3
+```
+
+A named set:
+
+```bash
+.venv/bin/python sevenfree.py /dev/pts/2 --set towing --cycles 3
+```
+
+Battery voltage only. Setup still runs, but nothing is sent to the truck:
+
+```bash
+.venv/bin/python sevenfree.py /dev/pts/2 --pids battery --cycles 3
+```
+
 At the other speed:
 
 ```bash
@@ -60,7 +80,8 @@ At the other speed:
 ```
 
 To replay an earlier run, start the fake adapter with its raw log, using
-that run's folder name. Ask for no more cycles than the log holds:
+that run's folder name. A replay is a fixed script and plays once: choose the same
+PIDs as that run, and no more cycles than the log holds:
 
 ```bash
 .venv/bin/python tests/fake_adapter.py logs/RUN/raw.log
@@ -76,8 +97,9 @@ Then, in the other terminal:
 
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,
    `ATH1` and `ATSHC410F1`.
-2. Reads the battery voltage and each approved entry in `pids.json` in turn, no more than one full cycle every 0.5 s.
-3. Prints any entries it skips and the run's folder at the start, then nothing while it works. To watch:
+2. Reads the battery voltage, then the chosen PIDs in turn (every approved entry in
+   `pids.json`, unless you chose), no more than one full cycle every 0.5 s.
+3. Prints any entries it skips, what it reads and the run's folder at the start, then nothing while it works. To watch:
    `tail -f logs/RUN/readings.csv`
 
 ## Output
@@ -116,4 +138,5 @@ The vehicle requests, formulas and units are UNVERIFIED on a truck. See
 | `PermissionError` or `FileExistsError` traceback | 1 | The run's folder could not be created. Nothing was sent. |
 | `REFUSED: allowlist.py was changed ...` | 1 | Its entries do not match its seal. Nothing was sent. |
 | `REFUSED: pids.json: ...` | 1 | The library has a mistake, named in the message. Nothing was sent. |
+| `REFUSED: ... is not approved`, `... is not in pids.json`, `sets.json: ...` | 1 | A choice that cannot be used. Nothing was sent. |
 | usage message | 2 | A wrong or missing parameter |

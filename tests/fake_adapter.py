@@ -139,9 +139,41 @@ class FakeAdapter(threading.Thread):
             self.unplug()
 
 
+class AnsweringAdapter(FakeAdapter):
+    """Answers each command as it comes, in any order. SYNTHETIC values. For
+    use by hand: the tests use fixed scripts, which are stricter."""
+
+    def __init__(self):
+        super().__init__([])
+
+    def answer(self, command):
+        if command in SETUP:
+            return SETUP[command]
+        if command in SYNTHETIC:
+            return answer_for(command)
+        return "NO DATA" if command.startswith("22") else "?"
+
+    def run(self):
+        line = b""
+        while not self.halt.is_set():
+            if not select.select([self.master], [], [], 0.02)[0]:
+                continue
+            for byte in os.read(self.master, 1024):
+                self.received += bytes([byte])
+                if byte != 0x0D:
+                    line += bytes([byte])
+                    os.write(self.master, bytes([byte]))
+                    continue
+                reply = self.answer(line.decode("ascii", "replace"))
+                line = b""
+                time.sleep(0.01)
+                os.write(self.master, f"\r{reply}\r\r>".encode())
+
+
 if __name__ == "__main__":
     print("Replaying a log" if sys.argv[1:] else "SYNTHETIC data")
-    fake = FakeAdapter(load(sys.argv[1]) if sys.argv[1:] else synthetic(1000))
+    fake = (FakeAdapter(load(sys.argv[1])) if sys.argv[1:]
+            else AnsweringAdapter())
     print("Port:", fake.path, flush=True)
     fake.start()
     try:

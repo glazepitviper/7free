@@ -28,7 +28,9 @@ FORD = "C410F1"  # header for Ford mode 22 reads
 
 SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
 
-LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pids.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIBRARY = os.path.join(HERE, "pids.json")
+SETS = os.path.join(HERE, "sets.json")
 
 # value = raw * scale + offset. size = data bytes expected. low/high = outside
 # this is not believable.
@@ -63,22 +65,25 @@ def can_only_read(header, command):
 
 
 class LibraryError(Exception):
-    """pids.json cannot be used as it is."""
+    """pids.json, sets.json or the choice of PIDs cannot be used as it is."""
 
 
-def load_library(path=LIBRARY):
-    """Return {name: (Spec, whole entry)}. Data only: nothing here is code, and
-    nothing here gives permission to send."""
+def read_json(path):
     def unique(pairs):
         if len(dict(pairs)) != len(pairs):
             raise ValueError("a name appears twice")
         return dict(pairs)
 
+    with open(path, encoding="utf-8") as file:
+        return json.load(file, object_pairs_hook=unique)
+
+
+def load_library(path=LIBRARY):
+    """Return {name: (Spec, whole entry)}. Data only: nothing here is code, and
+    nothing here gives permission to send."""
     library, requests, name = {}, set(), "file"
     try:
-        with open(path, encoding="utf-8") as file:
-            entries = json.load(file, object_pairs_hook=unique)
-        for name, entry in entries.items():
+        for name, entry in read_json(path).items():
             spec = Spec(name, FORD, entry["request"], entry["bytes"],
                         *(entry[key] for key in Spec._fields[4:]))
             numbers = (spec.scale, spec.offset, spec.low, spec.high)
@@ -105,6 +110,38 @@ def load_library(path=LIBRARY):
             OverflowError) as error:
         raise LibraryError(f"pids.json: {name}: {error}") from None
     return library
+
+
+def load_set(name, path=SETS):
+    """Return the PID names in one set of sets.json."""
+    try:
+        sets = read_json(path)
+        if name not in sets:
+            raise ValueError(f"no set {name!r}. There are: {', '.join(sets)}")
+        names = sets[name]
+        if type(names) is not list or not all(type(n) is str for n in names):
+            raise ValueError(f"{name} must be a list of names")
+    except (OSError, ValueError, TypeError) as error:
+        raise LibraryError(f"sets.json: {error}") from None
+    return names
+
+
+def choose(library, names):
+    """Return the Specs to read, battery first. This only narrows what is
+    already approved: a name that is not approved stops the run."""
+    if not names or len(set(names)) != len(names):
+        raise LibraryError("name each PID once, and at least one")
+    chosen = [BATTERY]
+    for name in names:
+        if name == "battery":  # always read
+            continue
+        if name not in library:
+            raise LibraryError(f"{name!r} is not in pids.json")
+        spec = library[name][0]
+        if (spec.header, spec.command) not in ALLOWLIST:
+            raise LibraryError(f"{name}: {spec.command} is not approved")
+        chosen.append(spec)
+    return chosen
 
 
 class RawLog:
@@ -304,6 +341,11 @@ def main():
                         default=115200)
     parser.add_argument("--cycles", type=int, default=0,
                         help="stop after this many (0 = until Ctrl-C)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--pids", metavar="NAME,NAME",
+                       help="read only these entries of pids.json")
+    group.add_argument("--set", metavar="NAME",
+                       help="read only the entries in this set of sets.json")
     args = parser.parse_args()
 
     if not TRUCK_APPROVED and not os.path.realpath(args.port).startswith(
@@ -314,14 +356,21 @@ def main():
         sys.exit("REFUSED: allowlist.py was changed without approve.py")
     try:
         library = load_library()
+        if args.set is not None:
+            names = load_set(args.set)
+        elif args.pids is not None:
+            names = args.pids.split(",")
+        else:  # everything approved
+            names = ["battery"]
+            for spec, _ in library.values():
+                if (spec.header, spec.command) in ALLOWLIST:
+                    names.append(spec.name)
+                else:
+                    print(f"Skipping {spec.name}: {spec.command} is not approved")
+        specs = choose(library, names)
     except LibraryError as error:
         sys.exit(f"REFUSED: {error}")
-    specs = [BATTERY]
-    for spec, _ in library.values():
-        if (spec.header, spec.command) in ALLOWLIST:
-            specs.append(spec)
-        else:
-            print(f"Skipping {spec.name}: {spec.command} is not approved")
+    print("Reading:", ", ".join(spec.name for spec in specs))
 
     out = make_run_folder()
     print(f"Logging to {out}", flush=True)

@@ -44,6 +44,19 @@ SABOTAGE = {
     "fixed rule accepts longer requests": (
         "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
         "re.fullmatch(\"22", "re.match(\"22"),
+    "any service 01 request allowed": (
+        "SendGuard.test_fixed_rule_holds_even_if_the_list_is_bad",
+        "if (header, command) in GENERIC_READS:",
+        'if header == GENERIC and command.startswith("01"):'),
+    "refused header switch ignored": (
+        "SendGuard.test_header_is_unknown_until_a_switch_is_accepted",
+        '            if lines != ["OK"]:\n', "            if False:\n"),
+    "old header trusted after a switch": (
+        "SendGuard.test_header_is_unknown_until_a_switch_is_accepted",
+        'if command.startswith("ATSH"):', "if False:"),
+    "reply from another module accepted": (
+        "Decoding.test_bad_generic_replies_are_never_values",
+        "if frame[start:data] != expected:", "if False:"),
     "seal not checked by the logger": (
         "Approving.test_hand_edited_allowlist_stops_everything",
         "    if fingerprint(ALLOWLIST) != SEAL:", "    if False:"),

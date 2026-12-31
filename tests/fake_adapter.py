@@ -27,9 +27,16 @@ SYNTHETIC = {
     "221440": "0196",    # MAP 14.718 psi
     "221442": "0196",
     "221445": "0198",    # EBP 14.79 psi
+    "010C": "1DB0",      # 1900 rpm
+    "010D": "50",        # 80 km/h
 }
 SETUP = {"ATZ": "\rELM327 v1.5", "ATM0": "OK", "ATTP1": "OK", "ATH1": "OK",
          "ATSHC410F1": "OK"}
+
+
+def header_for(command):
+    """The adapter command that sets the header this request needs."""
+    return "ATSH616AF1" if command.startswith("01") else "ATSHC410F1"
 
 
 def crc(data):
@@ -43,8 +50,12 @@ def crc(data):
     return value ^ 0xFF
 
 
-def frame(request, data, header="C4F110"):
-    body = bytes.fromhex(header + "62" + request[2:] + data)
+def frame(request, data, header=None):
+    if request.startswith("01"):
+        start = (header or "416B10") + "41"
+    else:
+        start = (header or "C4F110") + "62"
+    body = bytes.fromhex(start + request[2:] + data)
     return (body + bytes([crc(body)])).hex(" ").upper()
 
 
@@ -63,8 +74,12 @@ def answer_for(command):
 def synthetic(cycles=1, changes=None):
     """SYNTHETIC session. changes maps (cycle, command) to other events."""
     events = [event for c, a in SETUP.items() for event in exchange(c, a)]
+    header = "ATSHC410F1"
     for cycle in range(cycles):
         for command in SYNTHETIC:
+            if command != "ATRV" and header_for(command) != header:
+                header = header_for(command)
+                events += exchange(header, "OK")
             normal = exchange(command, answer_for(command))
             events += (changes or {}).get((cycle, command), normal)
     return events
@@ -149,6 +164,8 @@ class AnsweringAdapter(FakeAdapter):
     def answer(self, command):
         if command in SETUP:
             return SETUP[command]
+        if command == "ATSH616AF1":
+            return "OK"
         if command in SYNTHETIC:
             return answer_for(command)
         return "NO DATA" if command.startswith("22") else "?"

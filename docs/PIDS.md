@@ -40,7 +40,8 @@ examples to change as you like.
 - A value outside `low` to `high` is not believable, and is logged as `invalid`.
 - `verified` means checked on a real truck. The logger does not use it, nor
   `description`, `evidence`, `sources` and `note`. They are for people.
-- The header is always `C410F1`. Battery voltage comes from the adapter, not from a
+- The program picks the header: `C410F1` for service `22`, and `616AF1` for the two
+  standard requests, `010C` (engine speed) and `010D` (road speed). Battery voltage comes from the adapter, not from a
   truck request, so it is in the program and not here.
 
 Changing a formula, unit or range needs no approval. Changing a `request` means
@@ -60,6 +61,9 @@ Approve one entry. It shows the entry and asks you to type the request:
 python3 approve.py slip
 ```
 
+Approving `010C` or `010D` also approves `ATSH616AF1`, the adapter command for their
+header. It goes when the last request that needs it is revoked.
+
 Take a request off the list:
 
 ```bash
@@ -73,7 +77,8 @@ ports: see `TRUCK_APPROVED` in [DESIGN.md](DESIGN.md).
 ## What stops a harmful request
 
 1. **The fixed rule** in `send()`. A vehicle request must have header `C410F1` and be
-   `22` plus one four-digit identifier. `22` is the "read" service. Clearing codes
+   `22` plus one four-digit identifier. `22` is the "read" service. The only
+   exceptions are `010C` and `010D` with header `616AF1`, written out one by one. Clearing codes
    (`04`, `14`), resets (`11`) and memory writes (`3B`) are refused even if they are
    on the allowlist. `approve.py` applies the same rule and says what the service does.
 2. **The allowlist.** Exact matches only.

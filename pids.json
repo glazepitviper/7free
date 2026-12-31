@@ -144,5 +144,37 @@
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
     ],
     "note": ""
+  },
+  "rpm": {
+    "description": "Engine speed",
+    "request": "010C",
+    "bytes": 2,
+    "scale": 0.25,
+    "offset": 0,
+    "unit": "rpm",
+    "low": 0,
+    "high": 6000,
+    "verified": false,
+    "evidence": "Standard OBD-II request; Ford says the generic services work on these trucks",
+    "sources": [
+      "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
+    ],
+    "note": "Approved for simulation only."
+  },
+  "speed": {
+    "description": "Road speed",
+    "request": "010D",
+    "bytes": 1,
+    "scale": 1,
+    "offset": 0,
+    "unit": "km/h",
+    "low": 0,
+    "high": 200,
+    "verified": false,
+    "evidence": "Standard OBD-II request; Ford says the generic services work on these trucks",
+    "sources": [
+      "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
+    ],
+    "note": "Approved for simulation only."
   }
 }

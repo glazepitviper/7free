@@ -23,9 +23,10 @@ formulas; `allowlist.py` says what may be sent. See [PIDS.md](PIDS.md).
 1. **Exact match, and a fixed rule.** The pair must be in the constant table in
    `allowlist.py`. No prefixes or case changes. An empty command never matches.
    Whatever that table says, a vehicle request must also be service `22` (read)
-   with one identifier.
+   with one identifier, or exactly `010C` or `010D` (engine and road speed).
 2. **Header check.** The adapter must have confirmed that header. A read cannot
-   go out under the wrong one.
+   go out under the wrong one. When the header is changed, the old one stops
+   counting at once, and the new one counts only after the adapter says `OK`.
 3. **Wait for the prompt.** An ELM327 is interrupted by characters sent while it
    is busy, so nothing is sent before `>` arrives.
 4. **Echo check.** The command goes out *without* its carriage return. The
@@ -56,7 +57,9 @@ Setup, in this order:
 | `ATSHC410F1` | Header for Ford reads |
 
 Polling: `ATRV` (voltage at the adapter), then each approved entry in `pids.json`,
-or those chosen with `--pids` or `--set`, with header `C410F1`. The whole list is polled at most twice a second.
+or those chosen with `--pids` or `--set`. The header is `C410F1`, or `616AF1` for
+`010C` and `010D`. `ATSH616AF1` and `ATSHC410F1` switch between them, only when the
+next request needs it. The whole list is polled at most twice a second.
 Sources: [SOURCES.md](SOURCES.md) and `pids.json`.
 
 **Every vehicle request is unverified** and used only in simulation for now. A
@@ -78,7 +81,7 @@ Each has a name, value, unit, monotonic time, source request and status.
 | invalid | No good value yet, or the reply was malformed or out of range. No value |
 
 A reply counts as good only if all of these hold: the header is from the PCM to
-us, the service byte is `62`, the request is echoed, the length is right, the
+us (or is the standard `41 6B 10`), the service byte is `62` (or `41`), the request is echoed, the length is right, the
 J1850 checksum is correct, and the value is physically possible. The program
 computes the checksum itself, so it also catches damage on the USB side.
 

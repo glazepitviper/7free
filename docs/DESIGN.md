@@ -12,15 +12,18 @@ controlling what gets sent.
                                           |
     CSV <- decode + check <- reply  <-----+--> raw log (every byte, both ways)
 
-One Python file, kept simple, one thread, one dependency (pyserial, pinned
-by hash). No network code, config file or plugins.
+The logger is one Python file, kept simple, one thread, one dependency (pyserial,
+pinned by hash). No network code or plugins. `pids.json` describes requests and
+formulas; `allowlist.py` says what may be sent. See [PIDS.md](PIDS.md).
 
 ## The send path
 
 `send(header, command)` is the only function that writes to the port.
 
-1. **Exact match.** The pair must be in a constant table in the source. No
-   prefixes, patterns or case changes. An empty command never matches.
+1. **Exact match, and a fixed rule.** The pair must be in the constant table in
+   `allowlist.py`. No prefixes or case changes. An empty command never matches.
+   Whatever that table says, a vehicle request must also be service `22` (read)
+   with one identifier.
 2. **Header check.** The adapter must have confirmed that header. A read cannot
    go out under the wrong one.
 3. **Wait for the prompt.** An ELM327 is interrupted by characters sent while it
@@ -52,10 +55,9 @@ Setup, in this order:
 | `ATH1` | Show header and checksum in replies |
 | `ATSHC410F1` | Header for Ford reads |
 
-Polling: `ATRV` (voltage at the adapter), and with header `C410F1`: `2211B3`,
-`2211B8`, `221674`, `221310`, `221446`, `221434`, `221440`, `221442`, `221445`.
-The whole list is polled at most twice a second.
-Sources for every entry: [SOURCES.md](SOURCES.md).
+Polling: `ATRV` (voltage at the adapter), then each approved entry in `pids.json`,
+with header `C410F1`. The whole list is polled at most twice a second.
+Sources: [SOURCES.md](SOURCES.md) and `pids.json`.
 
 **Every vehicle request is unverified** and used only in simulation for now. A
 constant, `TRUCK_APPROVED = False`, makes the program refuse any port that is not

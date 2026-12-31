@@ -26,7 +26,7 @@ python3 -m venv .venv
 | `-h`, `--help` | no | | Print the usage and exit. |
 
 No option adds a request or turns off a check. What can be sent is fixed in
-`ALLOWLIST` in the source.
+`allowlist.py`. To add a request or change a formula, see [PIDS.md](PIDS.md).
 
 ## Examples
 
@@ -76,8 +76,8 @@ Then, in the other terminal:
 
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,
    `ATH1` and `ATSHC410F1`.
-2. Reads ten items in turn, no more than one full cycle every 0.5 s.
-3. Prints the run's folder at the start, then nothing while it works. To watch:
+2. Reads the battery voltage and each approved entry in `pids.json` in turn, no more than one full cycle every 0.5 s.
+3. Prints any entries it skips and the run's folder at the start, then nothing while it works. To watch:
    `tail -f logs/RUN/readings.csv`
 
 ## Output
@@ -94,28 +94,17 @@ Two files in it:
 | Column | Meaning |
 |---|---|
 | `logged_s` | When the row was written, in seconds on the monotonic clock. Not a time of day. |
-| `name` | The item, from the table below |
+| `name` | `battery`, or the entry's name in `pids.json` |
 | `value` | Decoded value. Empty if there is none. |
 | `unit` | Unit of the value |
 | `read_s` | When the value was read, on the same clock |
 | `source` | Header and request sent |
 | `status` | `good`: just read. `stale`: no answer, so the last good value and its `read_s` are repeated. `invalid`: a bad reply, or no answer and no earlier value. |
 
-| name | unit | request |
-|---|---|---|
-| `battery` | V (the adapter's own reading) | `ATRV` |
-| `gear` | gear | `2211B3` |
-| `slip` | rpm | `2211B8` |
-| `trans_temp` | F | `221674` |
-| `oil_temp` | C | `221310` |
-| `icp` | psi | `221446` |
-| `ipr` | % | `221434` |
-| `map` | psi, absolute | `221440` |
-| `baro` | psi, absolute | `221442` |
-| `ebp` | psi, absolute | `221445` |
+`battery` is the adapter's own reading, in volts.
 
 The vehicle requests, formulas and units are UNVERIFIED on a truck. See
-[SOURCES.md](SOURCES.md).
+[PIDS.md](PIDS.md).
 
 ## How a run ends
 
@@ -125,4 +114,6 @@ The vehicle requests, formulas and units are UNVERIFIED on a truck. See
 | `REFUSED: real serial ports are not approved yet` | 1 | `port` is not a pseudo-terminal |
 | `STOPPED: ...` | 1 | A safety check failed, or the port was lost. The reason follows. |
 | `PermissionError` or `FileExistsError` traceback | 1 | The run's folder could not be created. Nothing was sent. |
+| `REFUSED: allowlist.py was changed ...` | 1 | Its entries do not match its seal. Nothing was sent. |
+| `REFUSED: pids.json: ...` | 1 | The library has a mistake, named in the message. Nothing was sent. |
 | usage message | 2 | A wrong or missing parameter |

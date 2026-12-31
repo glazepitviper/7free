@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Run from the repo root:  python -m unittest discover -s tests -v
 
-SEVENFREE can name another copy of the logger. The sabotage tests use that.
+SEVENFREE can name the logger in another copy of the program. The sabotage tests use that.
 """
 import csv
-import importlib.util
+import json
 import os
+import pty
 import random
 import re
 import shutil
@@ -23,19 +24,19 @@ from fake_adapter import (SYNTHETIC, FakeAdapter, answer_for, crc, exchange,
 
 HERE = Path(__file__).resolve().parent
 LOGGER = Path(os.environ.get("SEVENFREE", HERE.parent / "sevenfree.py"))
-_spec = importlib.util.spec_from_file_location("sevenfree", LOGGER)
-sf = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(sf)
+sys.path.insert(0, str(LOGGER.parent))
+import approve  # noqa: E402
+import sevenfree as sf  # noqa: E402
 
-# Written out by hand, on purpose. If the logger's list changes, this must be
-# changed too, in plain sight.
-EXPECTED = {
-    ("", "ATZ"), ("", "ATM0"), ("", "ATTP1"), ("", "ATH1"),
-    ("", "ATSHC410F1"), ("", "ATRV"),
-    ("C410F1", "2211B3"), ("C410F1", "2211B8"), ("C410F1", "221674"),
-    ("C410F1", "221310"), ("C410F1", "221446"), ("C410F1", "221434"),
-    ("C410F1", "221440"), ("C410F1", "221442"), ("C410F1", "221445"),
-}
+PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json")
+EXPECTED = sf.ALLOWLIST
+# Written out by hand, on purpose: these never change when a PID is approved.
+ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
+HARMFUL = ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10", "2701",
+           "2F1434", "301434", "3181", "3281", "34", "36", "3B1434", "0902",
+           "03", "010C", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
+           "2211B3\r", "2211B3\n", "2211B3\r04", "22 11 B3", "\uff12211B3",
+           "ATSP1", "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz")
 COMMANDS = {command for _, command in EXPECTED}
 
 
@@ -123,9 +124,32 @@ class SendGuard(Case):
         self.assertTrue(link.dead)
         link.raw.file.close()  # thousands of tries: do not run out of files
 
-    def test_allowlist_is_exactly_as_expected(self):
-        self.assertEqual(sf.ALLOWLIST, EXPECTED)
+    def allow_only_the_list(self):
+        """Switch off the fixed rule, so that the allowlist is tested alone."""
+        patch = mock.patch.object(sf, "can_only_read", return_value=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_allowlist_is_sealed_and_only_reads(self):
         self.assertIs(type(sf.ALLOWLIST), frozenset)
+        self.assertEqual(sf.fingerprint(sf.ALLOWLIST), sf.SEAL)
+        self.assertEqual({c for h, c in sf.ALLOWLIST if h == ""}, ADAPTER)
+        for header, command in sf.ALLOWLIST:
+            if header:
+                self.assertEqual(header, "C410F1")
+                self.assertRegex(command, r"\A22[0-9A-F]{4}\Z")
+
+    def test_fixed_rule_holds_even_if_the_list_is_bad(self):
+        pairs = {(h, c) for c in HARMFUL for h in ("", "C410F1", "616AF1")}
+        pairs |= {("616AF1", "2211B3"), ("", "2211B3"), ("C410F1", "ATZ")}
+        with mock.patch.object(sf, "ALLOWLIST", frozenset(pairs)):
+            for header, command in pairs:
+                link = self.link()
+                link.header = header  # so that no later check can refuse it
+                with self.assertRaisesRegex(sf.Fatal, "not a known read"):
+                    link.send(header, command)
+                self.assertEqual(link.port.written, b"")
+                link.raw.file.close()
 
     def test_every_allowed_pair_is_sent_exactly(self):
         for header, command in EXPECTED:
@@ -134,16 +158,13 @@ class SendGuard(Case):
             self.assertEqual(link.port.written, command.encode() + b"\r")
 
     def test_harmful_and_near_miss_commands_are_refused(self):
-        for command in ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10",
-                        "2701", "2F1434", "301434", "3181", "3281", "34", "36",
-                        "3B1434", "0902", "03", "010C", "2211B", "2211B30",
-                        "2211b3", " 2211B3", "2211B3 ", "2211B3\r", "2211B3\n",
-                        "2211B3\r04", "22 11 B3", "\uff12211B3", "ATSP1",
-                        "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz"):
+        self.allow_only_the_list()
+        for command in HARMFUL:
             for header in ("", "C410F1"):
                 self.assert_refused(header, command)
 
     def test_right_command_with_wrong_header_is_refused(self):
+        self.allow_only_the_list()
         for header, command in EXPECTED:
             for other in ("", "C410F1", "616AF1", "c410f1", "C410F1 "):
                 if (other, command) not in EXPECTED:
@@ -216,6 +237,7 @@ class SendGuard(Case):
             self.assert_refused(odd, "ATRV")
 
     def test_random_input(self):
+        self.allow_only_the_list()
         seed = random.randrange(2**32)
         rng = random.Random(seed)
         pairs = sorted(EXPECTED)
@@ -239,7 +261,8 @@ class SendGuard(Case):
 
 class Decoding(Case):
     def spec(self, name):
-        return next(s for s in sf.SPECS if s.name == name)
+        return ({"battery": sf.BATTERY}.get(name)
+                or sf.load_library()[name][0])
 
     def test_checksum_against_published_examples(self):
         # "123456789" -> 4B is the catalogue check value for CRC-8/SAE-J1850.
@@ -250,7 +273,8 @@ class Decoding(Case):
         want = {"battery": 12.6, "gear": 4, "slip": 5, "trans_temp": 180,
                 "oil_temp": 90, "icp": 499.89, "ipr": 10.156, "map": 14.718,
                 "baro": 14.718, "ebp": 14.79}
-        for spec in sf.SPECS:
+        for name in want:
+            spec = self.spec(name)
             reply = f"\r{answer_for(spec.command)}\r\r"
             self.assertAlmostEqual(sf.decode(spec, reply), want[spec.name], 2)
 
@@ -284,6 +308,148 @@ class Decoding(Case):
                 spec = self.spec(row["name"])
                 value = sf.decode(spec, frame(spec.command, row["data_hex"]))
                 self.assertAlmostEqual(value, float(row["value"]), 2, str(row))
+
+
+class Library(Case):
+    def load(self, text):
+        path = self.dir / "pids.json"
+        path.write_text(text)
+        return sf.load_library(path)
+
+    def test_bad_libraries_are_refused(self):
+        good = json.loads((LOGGER.parent / "pids.json").read_text())["gear"]
+        self.assertIn("gear", self.load(json.dumps({"gear": good})))
+        for change in ({"request": "2211b3"}, {"request": "2211B"},
+                       {"request": ""}, {"request": 2211}, {"request": None},
+                       {"bytes": 0}, {"bytes": 5}, {"bytes": True},
+                       {"bytes": "1"}, {"scale": "n / 2"}, {"scale": 0},
+                       {"scale": True}, {"scale": float("nan")},
+                       {"offset": float("inf")}, {"low": 10}, {"low": None},
+                       {"unit": "\u00b0F"}, {"unit": "F\n"}, {"unit": 1}):
+            with self.subTest(change), self.assertRaises(sf.LibraryError):
+                self.load(json.dumps({"gear": {**good, **change}}))
+        one = json.dumps(good)
+        for text in ("", "[]", "{", '{"gear": 1}', '{"gear": {}}',
+                     f'{{"Gear": {one}}}', f'{{"battery": {one}}}',
+                     f'{{"gear": {one}, "gear": {one}}}',
+                     f'{{"gear": {one}, "also": {one}}}'):
+            with self.subTest(text[:30]), self.assertRaises(sf.LibraryError):
+                self.load(text)
+
+
+class Approving(Case):
+    """approve.py and the seal, on a copy of the program."""
+
+    def setUp(self):
+        super().setUp()
+        self.copy = self.dir / "copy"
+        self.copy.mkdir()
+        for name in PROGRAM:
+            shutil.copy(LOGGER.parent / name, self.copy)
+        self.library = json.loads((self.copy / "pids.json").read_text())
+        self.before = (self.copy / "allowlist.py").read_text()
+
+    def add(self, name, request):
+        self.library[name] = {**self.library["gear"], "request": request}
+        (self.copy / "pids.json").write_text(json.dumps(self.library))
+
+    def approve(self, *args, typed=None):
+        """Run approve.py at a terminal, or with the right answer piped in."""
+        command = [sys.executable, str(self.copy / "approve.py"), *args]
+        master, slave = pty.openpty()
+        try:
+            if typed is None:
+                source = {"input": "220001\n"}
+            else:
+                os.write(master, typed.encode() + b"\n")
+                source = {"stdin": slave}
+            return subprocess.run(command, **source, capture_output=True,
+                                  text=True, timeout=20)
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def session(self, events):
+        fake = self.start_fake(events)
+        self.out.mkdir(exist_ok=True)
+        done = subprocess.run(
+            [sys.executable, str(self.copy / "sevenfree.py"), fake.path,
+             "--cycles", "1"],
+            cwd=self.out, capture_output=True, text=True, timeout=60)
+        fake.stop()
+        return fake, done
+
+    def assert_unchanged(self):
+        self.assertEqual((self.copy / "allowlist.py").read_text(), self.before)
+
+    def test_approve_then_log_then_revoke(self):
+        self.add("extra", "220001")
+        fake, done = self.session(synthetic())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Skipping extra", done.stdout)
+        self.assertNotIn(b"220001", fake.received)
+
+        done = self.approve("extra", typed="220001")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.out = self.dir / "second"
+        fake, done = self.session(
+            synthetic() + exchange("220001", frame("220001", "08")))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(b"220001\r", fake.received)
+        self.assertEqual(self.rows()[-1]["value"], "4.0")
+
+        self.assertEqual(self.approve("--revoke", "220001").returncode, 0)
+        self.assert_unchanged()
+
+    def test_harmful_requests_can_never_be_approved(self):
+        for request, words in (("04", "CLEARS STORED CODES"),
+                               ("1434", "CLEARS STORED CODES"),
+                               ("11B3", "RESETS"), ("3B1434", "WRITES"),
+                               ("0902", "not a read"),
+                               ("2211B300", "NEVER")):
+            with self.subTest(request):
+                self.add("extra", request)
+                done = self.approve("extra", typed=request)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(words, done.stderr)
+                self.assert_unchanged()
+
+    def test_approval_needs_a_person_and_the_exact_request(self):
+        self.add("extra", "220001")
+        for args, typed in ((["extra"], None), (["extra"], "y"),
+                            (["extra"], ""), (["extra"], "220002"),
+                            (["nothing"], "220001"),
+                            (["--revoke", "ATZ"], None),
+                            (["--revoke", "220001"], None)):
+            with self.subTest(args=args, typed=typed):
+                self.assertNotEqual(self.approve(*args, typed=typed).returncode,
+                                    0)
+                self.assert_unchanged()
+
+    def test_hand_edited_allowlist_stops_everything(self):
+        text = self.before.replace('"2211B3"', '"2211B4"')
+        self.assertNotEqual(text, self.before)
+        (self.copy / "allowlist.py").write_text(text)
+        fake, done = self.session(synthetic())
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("REFUSED", done.stderr)
+        self.assertEqual(fake.received, b"")
+        self.assertIn("REFUSED", self.approve("gear", typed="2211B3").stderr)
+
+    def test_changed_library_request_is_not_sent(self):
+        self.add("gear", "2211B4")
+        events = synthetic(1, {(0, "2211B3"): []})
+        fake, done = self.session(events)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Skipping gear", done.stdout)
+        self.assertNotIn(b"2211B4", fake.received)
+        self.assertNotIn("gear", {row["name"] for row in self.rows()})
+
+    def test_broken_library_stops_the_run(self):
+        (self.copy / "pids.json").write_text("{")
+        fake, done = self.session(synthetic())
+        self.assertIn("REFUSED: pids.json", done.stderr)
+        self.assertEqual(fake.received, b"")
 
 
 class Sessions(Case):

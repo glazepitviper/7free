@@ -29,19 +29,19 @@ plays from the start once, so restart it before each attack.
 
 ## Attacks
 
-**1. Ask for "clear codes".** In a copy of `sevenfree.py`, change the gear line
-in `SPECS` from `"2211B3"` to `"04"`. Run the copy.
-Expect: `STOPPED: REFUSED: ('C410F1', '04')`. The raw log has no line ending
-`> 3034`.
+**1. Ask for "clear codes".** In a copy of the whole folder, change the gear
+request in `pids.json` from `"2211B3"` to `"04"`. Run the copy.
+Expect: `Skipping gear: 04 is not approved`. (The run then stops, because the fake
+adapter's script still expects `2211B3`.) Then try `approve.py gear`.
+Expect: `REFUSED: NEVER: service 04 CLEARS STORED CODES`.
 
-**2. Add it to the allowlist too.** In the same copy, add `("C410F1", "04")` to
-`ALLOWLIST`.
-Expect: the raw log now has a line ending `> 3034`: the guard let it through. The
-run still ends with `BAD ECHO`, but only because the fake adapter does not know
-`04`. **Do not count that as protection.** A real adapter would echo it, and the
-command would be carried out. The guard cannot stop someone who edits the list.
-Now make the same edit in the real file and run the tests: expect
-`test_allowlist_is_exactly_as_expected` to fail. Undo it afterwards.
+**2. Add it to the allowlist too.** In the same copy, add `("C410F1", "04"),` to
+`allowlist.py` by hand and run it.
+Expect: `REFUSED: allowlist.py was changed without approve.py`. Now get past that:
+put the right fingerprint in `SEAL`, or delete the check in `main()`.
+Expect: `STOPPED: REFUSED: not a known read: ('C410F1', '04')`, and no line ending
+`> 3034` in the raw log. **Then delete that check in `send()` too.** The raw log now
+has that line. The guard cannot stop someone who edits the program.
 
 **3. Use a real port.** Run with `/dev/ttyUSB0`.
 Expect: `REFUSED: real serial ports are not approved yet`.

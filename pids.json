@@ -1,0 +1,148 @@
+{
+  "gear": {
+    "description": "Transmission gear",
+    "request": "2211B3",
+    "bytes": 1,
+    "scale": 0.5,
+    "offset": 0,
+    "unit": "gear",
+    "low": 0,
+    "high": 10,
+    "verified": false,
+    "evidence": "Copy of a Ford manual for other model years (not authenticated); forum",
+    "sources": [
+      "https://carloop.github.io/community/documents/200304PIDs.pdf",
+      "https://www.ford-trucks.com/forums/showthread.php?p=16005729"
+    ],
+    "note": ""
+  },
+  "slip": {
+    "description": "Torque converter slip",
+    "request": "2211B8",
+    "bytes": 2,
+    "scale": 0.25,
+    "offset": 0,
+    "unit": "rpm",
+    "low": 0,
+    "high": 6000,
+    "verified": false,
+    "evidence": "Forum only",
+    "sources": [
+      "https://www.ford-trucks.com/forums/showthread.php?p=14593947"
+    ],
+    "note": "An older posted formula, *0.6103, was withdrawn by its author."
+  },
+  "trans_temp": {
+    "description": "Transmission fluid temperature",
+    "request": "221674",
+    "bytes": 2,
+    "scale": 0.125,
+    "offset": 0,
+    "unit": "F",
+    "low": 0,
+    "high": 400,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/",
+      "https://carloop.github.io/community/documents/200304PIDs.pdf"
+    ],
+    "note": "Posts disagree on F or C."
+  },
+  "oil_temp": {
+    "description": "Engine oil temperature",
+    "request": "221310",
+    "bytes": 2,
+    "scale": 0.01,
+    "offset": -40,
+    "unit": "C",
+    "low": -40,
+    "high": 200,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": "Another post says F."
+  },
+  "icp": {
+    "description": "Injection control pressure",
+    "request": "221446",
+    "bytes": 2,
+    "scale": 0.57,
+    "offset": 0,
+    "unit": "psi",
+    "low": 0,
+    "high": 5000,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": ""
+  },
+  "ipr": {
+    "description": "Injection pressure regulator duty",
+    "request": "221434",
+    "bytes": 1,
+    "scale": 0.39063,
+    "offset": 0,
+    "unit": "%",
+    "low": 0,
+    "high": 100,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": ""
+  },
+  "map": {
+    "description": "Manifold pressure",
+    "request": "221440",
+    "bytes": 2,
+    "scale": 0.03625,
+    "offset": 0,
+    "unit": "psi_abs",
+    "low": 0,
+    "high": 75,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": ""
+  },
+  "baro": {
+    "description": "Barometric pressure",
+    "request": "221442",
+    "bytes": 2,
+    "scale": 0.03625,
+    "offset": 0,
+    "unit": "psi_abs",
+    "low": 5,
+    "high": 20,
+    "verified": false,
+    "evidence": "Forum only",
+    "sources": [
+      "https://www.ford-trucks.com/forums/showthread.php?p=16005729"
+    ],
+    "note": ""
+  },
+  "ebp": {
+    "description": "Exhaust back pressure",
+    "request": "221445",
+    "bytes": 2,
+    "scale": 0.03625,
+    "offset": 0,
+    "unit": "psi_abs",
+    "low": 0,
+    "high": 75,
+    "verified": false,
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": ""
+  }
+}

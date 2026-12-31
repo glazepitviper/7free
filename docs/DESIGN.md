@@ -12,7 +12,7 @@ controlling what gets sent.
                                           |
     CSV <- decode + check <- reply  <-----+--> raw log (every byte, both ways)
 
-One Python file under 300 lines, one thread, one dependency (pyserial, pinned
+One Python file, kept simple, one thread, one dependency (pyserial, pinned
 by hash). No network code, config file or plugins.
 
 ## The send path

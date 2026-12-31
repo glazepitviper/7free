@@ -41,9 +41,10 @@ for review.
 2. Key off. Unplug the Edge. You now have no EGT reading.
 3. Plug in the adapter. Key on, engine off. Any new warning light? Stop.
 4. Run the logger for 5 cycles. Stop. Key off. Read the raw log.
-   This is the first test of the adapter's echo. If the logger stops with
-   `BAD ECHO` during setup, no request has reached the truck. Do not retry.
-   Unplug the adapter and keep the log.
+   The adapter's echo passed a check by hand over USB, but this is the logger's
+   first run with it. If the logger stops with `BAD ECHO` during setup, no
+   request has reached the truck. Do not retry. Unplug the adapter and keep the
+   log.
 5. Compare with what is expected:
 
 | Reading | Key on, engine off |

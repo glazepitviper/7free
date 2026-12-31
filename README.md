@@ -11,6 +11,7 @@ vehicle, and refuses real serial ports.**
 
 - [USAGE.md](docs/USAGE.md): how to run it, parameters and output
 - [PIDS.md](docs/PIDS.md): the library of requests and formulas, and how to approve one
+- [ENGINE.md](docs/ENGINE.md): how engine starts and stops are worked out
 - [DESIGN.md](docs/DESIGN.md): how it works
 - [SOURCES.md](docs/SOURCES.md): the adapter commands, the read service and the header
 - [BREAK_IT.md](docs/BREAK_IT.md): attacks to try, and how to run the tests

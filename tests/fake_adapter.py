@@ -154,14 +154,39 @@ class FakeAdapter(threading.Thread):
             self.unplug()
 
 
+# SYNTHETIC engine: seconds, raw 010C (None: key off, no reply), battery
+ENGINE = ((5, "0000", "12.4V"), (2, "02D0", "10.6V"), (10, "0A28", "14.1V"),
+          (4, "0000", "12.7V"), (5, None, "12.6V"))
+
+
 class AnsweringAdapter(FakeAdapter):
     """Answers each command as it comes, in any order. SYNTHETIC values. For
     use by hand: the tests use fixed scripts, which are stricter."""
 
-    def __init__(self):
+    def __init__(self, engine=False):
         super().__init__([])
+        self.engine = engine  # play ENGINE over and over
+        self.begun = None
+
+    def answer_engine(self, command):
+        """The answer while ENGINE plays, or None for the usual one."""
+        self.begun = self.begun or time.monotonic()
+        at = (time.monotonic() - self.begun) % sum(part[0] for part in ENGINE)
+        for seconds, rpm, battery in ENGINE:
+            if at < seconds:
+                break
+            at -= seconds
+        if command == "ATRV":
+            return battery
+        if rpm is None and command[:2] in ("01", "22"):
+            return "NO DATA"
+        return frame(command, rpm) if command == "010C" else None
 
     def answer(self, command):
+        if self.engine and command not in SETUP:
+            special = self.answer_engine(command)
+            if special:
+                return special
         if command in SETUP:
             return SETUP[command]
         if command == "ATSH616AF1":
@@ -188,9 +213,10 @@ class AnsweringAdapter(FakeAdapter):
 
 
 if __name__ == "__main__":
-    print("Replaying a log" if sys.argv[1:] else "SYNTHETIC data")
-    fake = (FakeAdapter(load(sys.argv[1])) if sys.argv[1:]
-            else AnsweringAdapter())
+    replay = sys.argv[1:] not in ([], ["--engine"])
+    print("Replaying a log" if replay else "SYNTHETIC data")
+    fake = (FakeAdapter(load(sys.argv[1])) if replay
+            else AnsweringAdapter(engine=bool(sys.argv[1:])))
     print("Port:", fake.path, flush=True)
     fake.start()
     try:

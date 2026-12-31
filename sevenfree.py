@@ -18,6 +18,7 @@ from collections import namedtuple
 
 import serial
 
+import engine
 from allowlist import ALLOWLIST, SEAL
 
 # While False, only pseudo-terminals (the fake adapter) can be opened. Changing
@@ -337,18 +338,24 @@ def take_reading(link, spec, last):
     return last[spec.name]
 
 
-def run(link, table, specs, cycles):
+def run(link, table, events, specs, cycles):
     link.start()
     last = {}
+    motor = engine.Engine()
     done = 0
     while not cycles or done < cycles:
         begun = time.monotonic()
         for spec in specs:
             reading = take_reading(link, spec, last)
-            table.writerow([f"{time.monotonic():.6f}", reading.name,
+            now = time.monotonic()
+            table.writerow([f"{now:.6f}", reading.name,
                             "" if reading.value is None else reading.value,
                             reading.unit, f"{reading.time:.6f}",
                             reading.source, reading.status])
+            event = motor.feed(reading.name, reading.value, reading.status, now)
+            if event:
+                events.writerow(event)
+                print(f"Engine: {event[2]} ({event[3]})", flush=True)
         done += 1
         if done != cycles:
             time.sleep(max(0.0, MIN_CYCLE - (time.monotonic() - begun)))
@@ -400,19 +407,25 @@ def main():
     except LibraryError as error:
         sys.exit(f"REFUSED: {error}")
     print("Reading:", ", ".join(spec.name for spec in specs))
+    if "rpm" not in (spec.name for spec in specs):
+        print("No engine events: they need rpm")
 
     out = make_run_folder()
     print(f"Logging to {out}", flush=True)
     raw = RawLog(os.path.join(out, "raw.log"))
-    with open(os.path.join(out, "readings.csv"), "x", newline="",
-              encoding="ascii", buffering=1) as file:
+    with (open(os.path.join(out, "readings.csv"), "x", newline="",
+               encoding="ascii", buffering=1) as file,
+          open(os.path.join(out, "events.csv"), "x", newline="",
+               encoding="ascii", buffering=1) as events_file):
         table = csv.writer(file, lineterminator="\n")
+        events = csv.writer(events_file, lineterminator="\n")
+        events.writerow(engine.COLUMNS)
         table.writerow(["logged_s", "name", "value", "unit", "read_s",
                         "source", "status"])
         try:
             with serial.Serial(args.port, args.baud, timeout=0.1,
                                exclusive=True) as port:
-                run(Link(port, raw), table, specs, args.cycles)
+                run(Link(port, raw), table, events, specs, args.cycles)
         except Fatal as error:
             sys.exit(f"STOPPED: {error}")
         except OSError as error:  # includes serial.SerialException

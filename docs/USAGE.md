@@ -67,6 +67,13 @@ A named set:
 .venv/bin/python sevenfree.py /dev/pts/2 --set towing --cycles 3
 ```
 
+To watch an engine start and stop, start the fake adapter with `--engine`. It repeats
+a SYNTHETIC start, idle, stop and key off every 26 seconds:
+
+```bash
+.venv/bin/python tests/fake_adapter.py --engine
+```
+
 Battery voltage only. Setup still runs, but nothing is sent to the truck:
 
 ```bash
@@ -99,7 +106,8 @@ Then, in the other terminal:
    `ATH1` and `ATSHC410F1`.
 2. Reads the battery voltage, then the chosen PIDs in turn (every approved entry in
    `pids.json`, unless you chose), changing the adapter's header when needed, no more than one full cycle every 0.5 s.
-3. Prints any entries it skips, what it reads and the run's folder at the start, then nothing while it works. To watch:
+3. Prints any entries it skips, what it reads and the run's folder at the start, then only engine
+   events while it works. To watch:
    `tail -f logs/RUN/readings.csv`
 
 ## Output
@@ -108,9 +116,10 @@ Each run makes its own folder under `logs/`, in the folder you start the logger
 from. The name is the local start time, `YYYYMMDD-hhmmss-mmm`, ending in
 milliseconds. The date is only in that name, so mind it when sharing logs.
 
-Two files in it:
+Three files in it:
 
 - `raw.log`: every byte both ways. See [RAW_LOG.md](RAW_LOG.md).
+- `events.csv`: engine starts and stops. See [ENGINE.md](ENGINE.md).
 - `readings.csv`: one row per item per cycle.
 
 | Column | Meaning |

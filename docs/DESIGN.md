@@ -90,8 +90,9 @@ computes the checksum itself, so it also catches damage on the USB side.
 - **Raw log:** one line per chunk of bytes: monotonic time, direction, hex.
   Bytes to be sent are logged *before* the write.
 - **CSV:** one row per reading.
+- **Events:** one row per change of engine state. See [ENGINE.md](ENGINE.md).
 
-Both are flushed after every line. A killed process loses at most the line being
+All are flushed after every line. A killed process loses at most the line being
 written. A power cut may lose more, because flushing does not force the disk.
 Times are monotonic, so log files contain no calendar date. Each run's folder
 name does: the local date and time it started. Logs stay out of git.

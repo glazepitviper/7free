@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json")
+           "sets.json", "engine.py")
 SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 
 SABOTAGE = {
@@ -57,6 +57,15 @@ SABOTAGE = {
     "reply from another module accepted": (
         "Decoding.test_bad_generic_replies_are_never_values",
         "if frame[start:data] != expected:", "if False:"),
+    "old engine speed believed": (
+        "EngineStates.test_silence_is_never_called_a_stop",
+        '        if status != "good":\n', "        if False:\n"),
+    "one odd reading changes the engine state": (
+        "EngineStates.test_one_or_two_odd_readings_change_nothing",
+        "CONFIRM = 3 ", "CONFIRM = 1 "),
+    "slowing down taken for cranking": (
+        "EngineStates.test_slowing_down_is_not_cranking",
+        'if self.known in ("off", "cranking") else self.state', ""),
     "seal not checked by the logger": (
         "Approving.test_hand_edited_allowlist_stops_everything",
         "    if fingerprint(ALLOWLIST) != SEAL:", "    if False:"),

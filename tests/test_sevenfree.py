@@ -26,10 +26,11 @@ HERE = Path(__file__).resolve().parent
 LOGGER = Path(os.environ.get("SEVENFREE", HERE.parent / "sevenfree.py"))
 sys.path.insert(0, str(LOGGER.parent))
 import approve  # noqa: E402
+import engine  # noqa: E402
 import sevenfree as sf  # noqa: E402
 
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json")
+           "sets.json", "engine.py")
 EXPECTED = sf.ALLOWLIST
 # Written out by hand, on purpose: these never change when a PID is approved.
 ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
@@ -457,6 +458,95 @@ class Choosing(Case):
                 sf.load_set("a", path)
 
 
+class EngineStates(Case):
+    """Invented engine speeds, one per second. None is a missing reply."""
+
+    def events(self, *speeds):
+        motor, found = engine.Engine(), []
+        for now, rpm in enumerate(speeds):
+            status = "stale" if rpm is None else "good"
+            # A stale reading repeats the last good value. It must not count.
+            row = motor.feed("rpm", 700 if rpm is None else rpm, status, now)
+            if row:
+                found.append((row[2], round(float(row[1]))))  # event, since
+        return found
+
+    def test_normal_start_and_stop(self):
+        self.assertEqual(
+            self.events(0, 0, 0, 0, 150, 200, 650, 700, 700, 700, 0, 0, 0),
+            [("seen", 0), ("cranking", 4), ("started", 6), ("stopped", 10)])
+
+    def test_start_too_quick_to_see_cranking(self):
+        self.assertEqual(self.events(0, 0, 0, 650, 650, 650),
+                         [("seen", 0), ("started", 3)])
+
+    def test_crank_without_a_start(self):
+        self.assertEqual(self.events(0, 0, 0, 150, 150, 0, 0, 0),
+                         [("seen", 0), ("cranking", 3), ("no_start", 5)])
+
+    def test_slowing_down_is_not_cranking(self):
+        self.assertEqual(
+            self.events(650, 650, 650, 390, 200, 90, 0, 0, 0),
+            [("seen", 0), ("stopped", 6)])
+
+    def test_one_or_two_odd_readings_change_nothing(self):
+        for odd in (0, None, 100):
+            with self.subTest(odd):
+                self.assertEqual(
+                    self.events(650, 650, 650, odd, odd, 650, odd, odd, 650),
+                    [("seen", 0)])
+
+    def test_silence_is_never_called_a_stop(self):
+        self.assertEqual(self.events(650, 650, 650, None, None, None, None),
+                         [("seen", 0), ("no_reply", 3)])
+
+    def test_what_happened_during_silence(self):
+        gap = [None] * 3
+        for before, after, event in ((0, 650, "started"), (650, 0, "stopped"),
+                                     (650, 650, "seen"), (0, 0, "seen")):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(
+                    self.events(*[before] * 3, *gap, *[after] * 3),
+                    [("seen", 0), ("no_reply", 3), (event, 6)])
+
+    def test_slow_turning_with_nothing_before_it_is_not_guessed(self):
+        self.assertEqual(self.events(150, 150, 150, 150), [])
+        self.assertEqual(self.events(150, 650, 650, 650), [("seen", 1)])
+
+    def test_edge_of_running(self):
+        self.assertEqual(self.events(0, 0, 0, 399.75)[-1], ("cranking", 3))
+        self.assertEqual(self.events(0, 0, 0, 400, 400, 400)[-1],
+                         ("started", 3))
+
+    def test_whole_program_and_the_same_from_its_csv(self):
+        speeds = ("0000",) * 3 + ("02D0",) + ("0A28",) * 3 + ("0000",) * 3
+        changes = {(cycle, "010C"): exchange("010C", frame("010C", raw))
+                   for cycle, raw in enumerate(speeds)}
+        _, done = self.log(synthetic(10, changes), 10)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        text = self.logged("events.csv").read_text()
+        rows = list(csv.DictReader(text.splitlines()))
+        self.assertEqual([row["event"] for row in rows],
+                         ["seen", "cranking", "started", "stopped"])
+        self.assertEqual({row["battery"] for row in rows}, {"12.6"})
+        self.assertIn("Engine: started (running)", done.stdout)
+        again = subprocess.run(
+            [sys.executable, str(LOGGER.parent / "engine.py"),
+             str(self.logged("readings.csv"))],
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual((again.stdout, again.stderr), (text, ""))
+
+    def test_without_rpm_it_says_so(self):
+        fake = AnsweringAdapter()
+        self.addCleanup(fake.stop)
+        fake.start()
+        done = subprocess.run([*self.command(fake.path, 1), "--pids", "gear"],
+                              cwd=self.out, capture_output=True, text=True,
+                              timeout=30)
+        self.assertIn("No engine events", done.stdout)
+        self.assertEqual(self.logged("events.csv").read_text().count("\n"), 1)
+
+
 class Approving(Case):
     """approve.py and the seal, on a copy of the program."""
 
@@ -636,7 +726,8 @@ class Sessions(Case):
         self.assertEqual(done.returncode, 0)
         rows = self.rows()
         self.assertEqual(rows[len(SYNTHETIC) + 1]["name"], "gear")
-        self.assertEqual((rows[len(SYNTHETIC) + 1]["value"], rows[len(SYNTHETIC) + 1]["status"]),
+        self.assertEqual((rows[len(SYNTHETIC) + 1]["value"],
+                          rows[len(SYNTHETIC) + 1]["status"]),
                          ("", "invalid"))
         self.assertEqual(rows[len(SYNTHETIC) + 2]["status"], "good")
 

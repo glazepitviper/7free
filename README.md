@@ -6,7 +6,7 @@ perhaps, an in-cab display.
 **Status: works against a simulated adapter only. It has never been connected to a
 vehicle, and refuses real serial ports.**
 
-"Read-only" means that the program can send only the exact requests listed in
+"Read-only" means that the program can send a truck only the exact requests listed in
 `allowlist.py`. See:
 
 - [USAGE.md](docs/USAGE.md): how to run it, parameters and output

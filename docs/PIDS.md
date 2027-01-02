@@ -3,14 +3,20 @@
 | File | Question it answers | How it changes |
 |---|---|---|
 | `pids.json` | What do we know about a request? | Edit it |
-| `allowlist.py` | What may be sent? | Only with `approve.py` |
+| `allowlist.py` | What may be sent to a truck? | Only with `approve.py` |
 | `sets.json`, `--pids` | What do I want this run? | Edit it, or type it |
 
-The library and the choice never give permission. A choice only narrows what is
-already approved.
+The library and the choice never give permission. A choice only narrows what may be
+sent.
 
-- **No choice:** the logger reads every library entry whose request is on the
-  allowlist, in file order, and says which ones it skips.
+**Simulation needs no approval.** On a pseudo-terminal (the fake adapter) the logger
+may send any request that passes the fixed rule below, so a new entry can be tried at
+once. On any other port it may send only what is in `allowlist.py`. Do not connect a
+pseudo-terminal to a real adapter, with `socat` for example: the logger would take the
+truck for a simulation.
+
+- **No choice:** the logger reads every library entry that may be sent to this port,
+  in file order, and says which ones it skips.
 - **`--pids gear,slip` or `--set towing`:** it reads just those, in that order. An
   unknown or unapproved name stops the run before anything is sent.
 
@@ -45,9 +51,9 @@ examples to change as you like.
   truck request, so it is in the program and not here.
 
 Changing a formula, unit or range needs no approval. Changing a `request` means
-that it no longer matches the allowlist, so it is skipped until approved.
+that it no longer matches the allowlist, so on a truck it is skipped until approved.
 
-## Approving a request
+## Approving a request for the truck
 
 List everything and its state:
 
@@ -81,7 +87,7 @@ ports: see `TRUCK_APPROVED` in [DESIGN.md](DESIGN.md).
    exceptions are `010C` and `010D` with header `616AF1`, written out one by one. Clearing codes
    (`04`, `14`), resets (`11`) and memory writes (`3B`) are refused even if they are
    on the allowlist. `approve.py` applies the same rule and says what the service does.
-2. **The allowlist.** Exact matches only.
+2. **The allowlist**, on every port that is not a pseudo-terminal. Exact matches only.
 3. **The seal.** `allowlist.py` holds a fingerprint of its entries. If they differ,
    the logger will not start.
 

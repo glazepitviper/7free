@@ -32,6 +32,23 @@
     ],
     "note": "An older posted formula, *0.6103, was withdrawn by its author."
   },
+  "tcc_command": {
+    "description": "Torque converter clutch: what the PCM commands, not proof of lockup",
+    "request": "2211B0",
+    "bytes": 2,
+    "scale": 0.0030518509475997,
+    "offset": 0,
+    "unit": "%",
+    "low": 0,
+    "high": 100,
+    "verified": false,
+    "evidence": "Name from a list for other Fords; formula from one F-150 forum post",
+    "sources": [
+      "https://github.com/twhitehead/notes-obd2elm327edb",
+      "https://www.f150forum.com/f4/transmission-issue-383906/"
+    ],
+    "note": "Not approved for the truck. Scale is 100/32767."
+  },
   "trans_temp": {
     "description": "Transmission fluid temperature",
     "request": "221674",
@@ -159,7 +176,7 @@
     "sources": [
       "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
     ],
-    "note": "Approved for simulation only."
+    "note": "Not approved for the truck."
   },
   "speed": {
     "description": "Road speed",
@@ -175,6 +192,6 @@
     "sources": [
       "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
     ],
-    "note": "Approved for simulation only."
+    "note": "Not approved for the truck."
   }
 }

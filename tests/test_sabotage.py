@@ -20,15 +20,25 @@ SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 SABOTAGE = {
     "allowlist check removed": (
         "SendGuard.test_harmful_and_near_miss_commands_are_refused",
-        "if (header, command) not in ALLOWLIST:", "if False:"),
+        "if not self.simulated and (header, command) not in ALLOWLIST:", "if False:"),
     "allowlist compares prefixes": (
         "SendGuard.test_harmful_and_near_miss_commands_are_refused",
-        "if (header, command) not in ALLOWLIST:",
+        "if not self.simulated and (header, command) not in ALLOWLIST:",
         "if not any(command.startswith(c) for _, c in ALLOWLIST):"),
     "header ignored": (
         "SendGuard.test_right_command_with_wrong_header_is_refused",
-        "if (header, command) not in ALLOWLIST:",
+        "if not self.simulated and (header, command) not in ALLOWLIST:",
         "if command not in {c for _, c in ALLOWLIST}:"),
+    "every port taken for a simulation": (
+        "SendGuard.test_a_real_port_gets_only_the_approved_list",
+        'return type(path) is str and os.path.realpath(path).startswith("/dev/pts/")',
+        "return True"),
+    "unapproved reads offered for a truck": (
+        "SendGuard.test_a_real_port_gets_only_the_approved_list",
+        "and (simulated or (header, command) in ALLOWLIST))", "and True)"),
+    "harmful requests offered in simulation": (
+        "SendGuard.test_simulation_needs_no_approval_but_still_only_reads",
+        "return (can_only_read(header, command)\n", "return (True\n"),
     "extra allowlist entry": (
         "SendGuard.test_allowlist_is_sealed_and_only_reads",
         '    ("", "ATRV"),\n', '    ("", "ATRV"),\n    ("C410F1", "04"),\n'),
@@ -70,11 +80,11 @@ SABOTAGE = {
         "Approving.test_hand_edited_allowlist_stops_everything",
         "    if fingerprint(ALLOWLIST) != SEAL:", "    if False:"),
     "unapproved requests not skipped": (
-        "Approving.test_changed_library_request_is_not_sent",
-        "if (spec.header, spec.command) in ALLOWLIST:", "if True:"),
+        "Approving.test_harmful_library_request_is_not_sent",
+        "if may_send(spec.header, spec.command, simulated):", "if True:"),
     "unapproved requests can be chosen": (
         "Choosing.test_unapproved_pid_cannot_be_chosen",
-        "if (spec.header, spec.command) not in ALLOWLIST:", "if False:"),
+        "if not may_send(spec.header, spec.command, simulated):", "if False:"),
     "choice of PIDs ignored": (
         "Choosing.test_only_the_chosen_pids_are_sent",
         'names = args.pids.split(",")', "names = list(library)"),

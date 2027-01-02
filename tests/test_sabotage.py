@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json", "engine.py")
+           "sets.json", "engine.py", "check_log.py")
 SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 
 SABOTAGE = {

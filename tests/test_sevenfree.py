@@ -30,15 +30,16 @@ import engine  # noqa: E402
 import sevenfree as sf  # noqa: E402
 
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json", "engine.py")
+           "sets.json", "engine.py", "check_log.py")
 EXPECTED = sf.ALLOWLIST
 # Written out by hand, on purpose: these never change when a PID is approved.
 ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
-GENERIC = {("616AF1", "010C"), ("616AF1", "010D")}
+GENERIC = {("616AF1", "010C"), ("616AF1", "010D"), ("616AF1", "010F"),
+           ("616AF1", "0111")}
 HARMFUL = ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10", "2701",
            "2F1434", "301434", "3181", "3281", "34", "36", "3B1434", "0902",
            "03", "0100", "0101", "010C", "010D", "010C1", "010C0D", "0C",
-           "010c", "0904", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
+           "010c", "0105", "010E", "0110", "0112", "01110", "0904", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
            "2211B3\r", "2211B3\n", "2211B3\r04", "22 11 B3", "\uff12211B3",
            "ATSP1", "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz")
 COMMANDS = {command for _, command in EXPECTED} | {"ATSH616AF1"} | {
@@ -346,7 +347,12 @@ class Decoding(Case):
         want = {"battery": 12.6, "gear": 4, "slip": 5, "trans_temp": 180,
                 "oil_temp": 90, "icp": 499.89, "ipr": 10.156, "map": 14.718,
                 "baro": 14.718, "ebp": 14.79, "rpm": 1900, "speed": 80,
-                "tcc_command": 100}
+                "tcc_command": 100, "pedal": 50.196, "iat": 50,
+                "pulse_width": 2, "mass_fuel": 20, "volume_fuel": 25,
+                "manifold_temp": 86, "pcm_voltage": 14, "coolant_raw": 126,
+                "pedal_volts_raw": 291, "trans_temp_sensor": 153.998,
+                "iat_sensor": 90.448, "fuel_level": 50}
+        self.assertEqual(set(want), {"battery", *sf.load_library()})
         for name in want:
             spec = self.spec(name)
             reply = f"\r{answer_for(spec.command)}\r\r"
@@ -424,6 +430,48 @@ class Library(Case):
                      f'{{"gear": {one}, "also": {one}}}'):
             with self.subTest(text[:30]), self.assertRaises(sf.LibraryError):
                 self.load(text)
+
+
+class CheckingLogs(Case):
+    def check(self, *paths):
+        return subprocess.run(
+            [sys.executable, str(LOGGER.parent / "check_log.py"), *map(str, paths)],
+            capture_output=True, text=True, timeout=20)
+
+    def test_counts_and_values_from_a_run(self):
+        self.log(synthetic(3, {
+            (1, "2211B3"): exchange("2211B3", "NO DATA"),
+            (1, "221446"): exchange("221446", frame("221446", "036D")[:-2] + "00"),
+        }), 3)
+        raw = self.logged("raw.log")
+        with open(raw, "a", encoding="ascii") as file:  # stopped in mid-request
+            file.write(f"9999999.0 > {b'2211B8'.hex()}\n")
+        done = self.check(raw)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        rows = {line.split()[0]: line.split() for line in done.stdout.splitlines()
+                if line.strip()}
+        # asked, good, silent, bad, cut, min, median, max
+        self.assertEqual(rows["gear"][1:9],
+                         ["3", "2", "1", "0", "0", "4.00", "4.00", "4.00"])
+        self.assertEqual(rows["icp"][1:6], ["3", "2", "0", "1", "0"])
+        self.assertEqual(rows["slip"][1:6], ["4", "3", "0", "0", "1"])
+        self.assertEqual(rows["exhaust_gauge"][3:6], ["0.07", "0.07", "0.07"])
+        self.assertIn("icp: first bad reply: bad checksum", done.stdout)
+        self.assertEqual(set(rows) >= {"battery", *sf.load_library()}, True)
+
+    def test_unreadable_logs_are_reported(self):
+        bad = self.dir / "raw.log"
+        for text in ("nonsense\n", "1.0 > zz\n"):
+            bad.write_text(text)
+            done = self.check(bad)
+            self.assertIn("Cannot read that", done.stderr)
+        self.assertIn("Cannot read that", self.check(self.dir / "none").stderr)
+
+    def test_scores_in_the_library_are_real_levels(self):
+        for name, (_, entry) in sf.load_library().items():
+            with self.subTest(name):
+                self.assertIn(entry["stability"], ("S0", "S1", "S2", "S3", "X"))
+                self.assertIn(entry["accuracy"], ("-", "A0", "A1", "A2", "A3"))
 
 
 class Choosing(Case):
@@ -652,8 +700,7 @@ class Approving(Case):
         self.assertIn('("C410F1", "220001")',
                       (self.copy / "allowlist.py").read_text())
         fake, done = self.session(
-            synthetic() + exchange("ATSHC410F1", "OK")
-            + exchange("220001", frame("220001", "08")))
+            synthetic() + exchange("220001", frame("220001", "08")))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn(b"220001\r", fake.received)
         self.assertEqual(self.rows()[-1]["value"], "4.0")

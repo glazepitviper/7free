@@ -30,6 +30,18 @@ SYNTHETIC = {
     "221445": "0198",    # EBP 14.79 psi
     "010C": "1DB0",      # 1900 rpm
     "010D": "50",        # 80 km/h
+    "0111": "80",        # pedal 50.196 %
+    "010F": "32",        # intake air 50 F
+    "221410": "00FA",    # pulse width 2 ms
+    "221412": "0140",    # fuel 20 mg
+    "221411": "0190",    # fuel 25 mm3
+    "2216E0": "46",      # manifold air 86 F
+    "221172": "E0",      # 14 V
+    "221139": "7E",      # coolant, raw 126
+    "221340": "0123",    # pedal sensor, raw 291
+    "2211BD": "4000",    # trans, older trucks, 153.998 F
+    "22114A": "8000",    # intake air, older trucks, 90.448 F
+    "2216C1": "00A4",    # fuel level 50 %
 }
 SETUP = {"ATZ": "\rELM327 v1.5", "ATM0": "OK", "ATTP1": "OK", "ATH1": "OK",
          "ATSHC410F1": "OK"}

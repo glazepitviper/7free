@@ -25,8 +25,10 @@ from allowlist import ALLOWLIST, SEAL
 FORD = "C410F1"     # header for Ford reads, service 22
 GENERIC = "616AF1"  # header for standard OBD-II reads, service 01
 
-# The only service 01 requests that can ever be sent: engine and road speed.
-GENERIC_READS = frozenset({(GENERIC, "010C"), (GENERIC, "010D")})
+# The only service 01 requests that can ever be sent: engine speed, road speed,
+# intake air temperature and pedal position.
+GENERIC_READS = frozenset({(GENERIC, "010C"), (GENERIC, "010D"),
+                           (GENERIC, "010F"), (GENERIC, "0111")})
 
 SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
 

@@ -23,8 +23,9 @@ truck for a simulation.
 Battery voltage is always read. Fewer PIDs do not raise the rate above twice a
 second, which is a fixed limit, but they do put less traffic on the truck's bus.
 
-`sets.json` maps a set's name to a list of PID names. The two sets in it are
-examples to change as you like.
+`sets.json` maps a set's name to a list of PID names. `towing` and `injection` are
+examples to change as you like. `stage1` to `stage3` are the order for trying new
+requests on a truck: see [VALIDATION.md](VALIDATION.md).
 
 ## An entry
 
@@ -34,7 +35,7 @@ examples to change as you like.
   "request": "2211B8",
   "bytes": 2, "scale": 0.25, "offset": 0,
   "unit": "rpm", "low": 0, "high": 6000,
-  "verified": false,
+  "stability": "S0", "accuracy": "A1",
   "evidence": "Forum only",
   "sources": ["https://..."],
   "note": ""
@@ -44,10 +45,12 @@ examples to change as you like.
 - `value = raw * scale + offset`, where `raw` is the `bytes` data bytes read as one
   unsigned number, high byte first.
 - A value outside `low` to `high` is not believable, and is logged as `invalid`.
-- `verified` means checked on a real truck. The logger does not use it, nor
-  `description`, `evidence`, `sources` and `note`. They are for people.
-- The program picks the header: `C410F1` for service `22`, and `616AF1` for the two
-  standard requests, `010C` (engine speed) and `010D` (road speed). Battery voltage comes from the adapter, not from a
+- `stability` and `accuracy` are the scores in [VALIDATION.md](VALIDATION.md). The logger
+  does not use them, nor `description`, `evidence`, `sources` and `note`. They are for
+  people.
+- The program picks the header: `C410F1` for service `22`, and `616AF1` for the four
+  standard requests: `010C` (engine speed), `010D` (road speed), `010F` (intake air) and
+  `0111` (pedal). Battery voltage comes from the adapter, not from a
   truck request, so it is in the program and not here.
 
 Changing a formula, unit or range needs no approval. Changing a `request` means
@@ -67,7 +70,7 @@ Approve one entry. It shows the entry and asks you to type the request:
 python3 approve.py slip
 ```
 
-Approving `010C` or `010D` also approves `ATSH616AF1`, the adapter command for their
+Approving any of those four also approves `ATSH616AF1`, the adapter command for their
 header. It goes when the last request that needs it is revoked.
 
 Take a request off the list:
@@ -84,7 +87,7 @@ ports: see [RISK.md](RISK.md). It also changes the seal, so the risk must be acc
 
 1. **The fixed rule** in `send()`. A vehicle request must have header `C410F1` and be
    `22` plus one four-digit identifier. `22` is the "read" service. The only
-   exceptions are `010C` and `010D` with header `616AF1`, written out one by one. Clearing codes
+   exceptions are `010C`, `010D`, `010F` and `0111` with header `616AF1`, written out one by one. Clearing codes
    (`04`, `14`), resets (`11`) and memory writes (`3B`) are refused even if they are
    on the allowlist. `approve.py` applies the same rule and says what the service does.
 2. **The allowlist**, on every port that is not a pseudo-terminal. Exact matches only.

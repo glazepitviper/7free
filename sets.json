@@ -1,4 +1,7 @@
 {
   "towing": ["rpm", "speed", "gear", "slip", "trans_temp", "oil_temp", "map"],
-  "injection": ["oil_temp", "icp", "ipr"]
+  "injection": ["oil_temp", "icp", "ipr"],
+  "stage1": ["rpm", "speed", "pedal", "iat", "tcc_command"],
+  "stage2": ["rpm", "pulse_width", "mass_fuel", "volume_fuel", "manifold_temp", "pcm_voltage", "coolant_raw"],
+  "stage3": ["rpm", "pedal_volts_raw", "trans_temp_sensor", "iat_sensor", "fuel_level"]
 }

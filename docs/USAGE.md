@@ -135,8 +135,13 @@ Three files in it:
 
 `battery` is the adapter's own reading, in volts.
 
-The vehicle requests, formulas and units are UNVERIFIED on a truck. See
-[PIDS.md](PIDS.md).
+How far each reading has been checked on a truck: [VALIDATION.md](VALIDATION.md).
+
+To sum up one or more runs, without a truck or adapter:
+
+```bash
+.venv/bin/python check_log.py logs/RUN/raw.log
+```
 
 ## How a run ends
 

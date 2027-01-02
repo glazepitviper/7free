@@ -23,7 +23,7 @@ formulas; `allowlist.py` says what may be sent to a truck. See [PIDS.md](PIDS.md
 1. **Exact match, and a fixed rule.** Unless the port is a pseudo-terminal (the fake
    adapter), the pair must be in the constant table in `allowlist.py`. No prefixes or
    case changes. Whatever that table says, and in simulation too, a vehicle request must also be service `22` (read)
-   with one identifier, or exactly `010C` or `010D` (engine and road speed).
+   with one identifier, or exactly `010C`, `010D`, `010F` or `0111` (engine speed, road speed, intake air, pedal).
 2. **Header check.** The adapter must have confirmed that header. A read cannot
    go out under the wrong one. When the header is changed, the old one stops
    counting at once, and the new one counts only after the adapter says `OK`.
@@ -58,14 +58,15 @@ Setup, in this order:
 
 Polling: `ATRV` (voltage at the adapter), then each entry in `pids.json` that may be sent,
 or those chosen with `--pids` or `--set`. The header is `C410F1`, or `616AF1` for
-`010C` and `010D`. `ATSH616AF1` and `ATSHC410F1` switch between them, only when the
+the four service `01` requests. `ATSH616AF1` and `ATSHC410F1` switch between them, only when the
 next request needs it. The whole list is polled at most twice a second.
 Sources: [SOURCES.md](SOURCES.md) and `pids.json`.
 
 **No vehicle request is fully verified.** As published, the program refuses any port
 that is not a pseudo-terminal until the person using it has written `ACCEPT_RISK.txt`
 by hand. There is no flag. The file is never published, and
-stops counting when the allowlist changes. See [RISK.md](RISK.md).
+stops counting when the allowlist changes. See [RISK.md](RISK.md). How far each
+reading has been checked: [VALIDATION.md](VALIDATION.md).
 
 Never to be added: clearing codes, actuator or self tests, memory writes,
 security access, downloads, module reset, or mode 09 (blamed by some owners for

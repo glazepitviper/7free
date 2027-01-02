@@ -112,8 +112,8 @@ def main():
         entries = approve(args.name, library, sf.ALLOWLIST)
     else:
         for name, (spec, entry) in library.items():
-            checked = "verified" if entry.get("verified") is True else "unverified"
-            print(f"{name:14} {spec.command:8} {checked:11} "
+            scores = f"{entry.get('stability', '?')}/{entry.get('accuracy', '?')}"
+            print(f"{name:18} {spec.command:8} {scores:6} "
                   f"{verdict(spec, sf.ALLOWLIST)}")
         return
     save(entries, library)

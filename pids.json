@@ -8,7 +8,8 @@
     "unit": "gear",
     "low": 0,
     "high": 10,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A0",
     "evidence": "Copy of a Ford manual for other model years (not authenticated); forum",
     "sources": [
       "https://carloop.github.io/community/documents/200304PIDs.pdf",
@@ -25,7 +26,8 @@
     "unit": "rpm",
     "low": 0,
     "high": 6000,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A1",
     "evidence": "Forum only",
     "sources": [
       "https://www.ford-trucks.com/forums/showthread.php?p=14593947"
@@ -41,13 +43,14 @@
     "unit": "%",
     "low": 0,
     "high": 100,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "-",
     "evidence": "Name from a list for other Fords; formula from one F-150 forum post",
     "sources": [
       "https://github.com/twhitehead/notes-obd2elm327edb",
       "https://www.f150forum.com/f4/transmission-issue-383906/"
     ],
-    "note": "Not approved for the truck. Scale is 100/32767."
+    "note": "Scale is 100/32767."
   },
   "trans_temp": {
     "description": "Transmission fluid temperature",
@@ -58,7 +61,8 @@
     "unit": "F",
     "low": 0,
     "high": 400,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A0",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/",
@@ -75,7 +79,8 @@
     "unit": "C",
     "low": -40,
     "high": 200,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A0",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
@@ -91,7 +96,8 @@
     "unit": "psi",
     "low": 0,
     "high": 5000,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A1",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
@@ -107,7 +113,8 @@
     "unit": "%",
     "low": 0,
     "high": 100,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A1",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
@@ -123,7 +130,8 @@
     "unit": "psi_abs",
     "low": 0,
     "high": 75,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A1",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
@@ -139,7 +147,8 @@
     "unit": "psi_abs",
     "low": 5,
     "high": 20,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A0",
     "evidence": "Forum only",
     "sources": [
       "https://www.ford-trucks.com/forums/showthread.php?p=16005729"
@@ -155,7 +164,8 @@
     "unit": "psi_abs",
     "low": 0,
     "high": 75,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "A1",
     "evidence": "Gauge maker, for the 7.3L",
     "sources": [
       "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
@@ -171,12 +181,13 @@
     "unit": "rpm",
     "low": 0,
     "high": 6000,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "-",
     "evidence": "Standard OBD-II request; Ford says the generic services work on these trucks",
     "sources": [
       "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
     ],
-    "note": "Not approved for the truck."
+    "note": ""
   },
   "speed": {
     "description": "Road speed",
@@ -187,11 +198,223 @@
     "unit": "km/h",
     "low": 0,
     "high": 200,
-    "verified": false,
+    "stability": "S0",
+    "accuracy": "-",
     "evidence": "Standard OBD-II request; Ford says the generic services work on these trucks",
     "sources": [
       "https://www.fordtechservice.dealerconnection.com/vdirs/diagnostics/pdf/DOBDSM201.pdf"
     ],
-    "note": "Not approved for the truck."
+    "note": ""
+  },
+  "pedal": {
+    "description": "Accelerator pedal position",
+    "request": "0111",
+    "bytes": 1,
+    "scale": 0.3921568627451,
+    "offset": 0,
+    "unit": "%",
+    "low": 0,
+    "high": 100,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Standard OBD-II throttle request; the 7.3L forum list uses it for the pedal",
+    "sources": [
+      "https://www.ford-trucks.com/forums/1418783-7-3l-pids-for-2016-torque-pro-and-others.html"
+    ],
+    "note": "Said to read 0 while cruise control is driving."
+  },
+  "iat": {
+    "description": "Intake air temperature",
+    "request": "010F",
+    "bytes": 1,
+    "scale": 1.8,
+    "offset": -40,
+    "unit": "F",
+    "low": -40,
+    "high": 300,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Standard OBD-II request; no 7.3L report found",
+    "sources": [
+      "https://en.wikipedia.org/wiki/OBD-II_PIDs"
+    ],
+    "note": "The standard gives C. This is the same formula in F."
+  },
+  "pulse_width": {
+    "description": "Injector pulse width",
+    "request": "221410",
+    "bytes": 2,
+    "scale": 0.008,
+    "offset": 0,
+    "unit": "ms",
+    "low": 0,
+    "high": 20,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Gauge maker, for the 7.3L; forum agrees",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/",
+      "https://www.ford-trucks.com/forums/1418783-7-3l-pids-for-2016-torque-pro-and-others.html"
+    ],
+    "note": ""
+  },
+  "mass_fuel": {
+    "description": "Fuel the PCM asks for, by mass",
+    "request": "221412",
+    "bytes": 2,
+    "scale": 0.0625,
+    "offset": 0,
+    "unit": "mg/stroke",
+    "low": 0,
+    "high": 500,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Gauge maker, for the 7.3L; forum agrees",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/",
+      "https://www.ford-trucks.com/forums/1418783-7-3l-pids-for-2016-torque-pro-and-others.html"
+    ],
+    "note": "The forum author calls the formula dubious."
+  },
+  "volume_fuel": {
+    "description": "Fuel the PCM asks for, by volume",
+    "request": "221411",
+    "bytes": 2,
+    "scale": 0.0625,
+    "offset": 0,
+    "unit": "mm3/stroke",
+    "low": 0,
+    "high": 500,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Gauge maker, for the 7.3L",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/",
+      "https://www.ford-trucks.com/forums/1073405-torque-app-ford-extended-pids.html"
+    ],
+    "note": "The maker gives cubic mm; per stroke is assumed."
+  },
+  "manifold_temp": {
+    "description": "Manifold air temperature",
+    "request": "2216E0",
+    "bytes": 1,
+    "scale": 1.8,
+    "offset": -40,
+    "unit": "F",
+    "low": -40,
+    "high": 420,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Gauge maker, for the 7.3L; forum has -38",
+    "sources": [
+      "https://www.scangauge.com/x-gauge-commands/7-3l-diesel/"
+    ],
+    "note": "May need a sensor that not every year has."
+  },
+  "pcm_voltage": {
+    "description": "Supply voltage as the PCM sees it",
+    "request": "221172",
+    "bytes": 1,
+    "scale": 0.0625,
+    "offset": 0,
+    "unit": "V",
+    "low": 0,
+    "high": 20,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Named in a Ford manual copy; formula from a forum list for other Fords",
+    "sources": [
+      "https://carloop.github.io/community/documents/200304PIDs.pdf",
+      "https://www.ford-trucks.com/forums/1073405-torque-app-ford-extended-pids.html"
+    ],
+    "note": "Cannot show more than 15.94 V."
+  },
+  "coolant_raw": {
+    "description": "Coolant temperature, raw byte",
+    "request": "221139",
+    "bytes": 1,
+    "scale": 1,
+    "offset": 0,
+    "unit": "raw",
+    "low": 0,
+    "high": 255,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Two 7.3L owners, both above 127 F only; others say it is not available",
+    "sources": [
+      "https://www.ford-trucks.com/forums/1073405-torque-app-ford-extended-pids-5.html",
+      "https://carloop.github.io/community/documents/200304PIDs.pdf"
+    ],
+    "note": "Posted formula: raw/2+127 F, wrong below 127 F. Kept raw so that a cold engine is never shown as hot."
+  },
+  "pedal_volts_raw": {
+    "description": "Accelerator pedal sensor, raw",
+    "request": "221340",
+    "bytes": 2,
+    "scale": 1,
+    "offset": 0,
+    "unit": "raw",
+    "low": 0,
+    "high": 65535,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Name only, in a Ford manual copy",
+    "sources": [
+      "https://carloop.github.io/community/documents/200304PIDs.pdf"
+    ],
+    "note": "Formula and length unknown. Two bytes is a guess."
+  },
+  "trans_temp_sensor": {
+    "description": "Transmission temperature, older trucks",
+    "request": "2211BD",
+    "bytes": 2,
+    "scale": -0.0036,
+    "offset": 212.98,
+    "unit": "F",
+    "low": -40,
+    "high": 400,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Forum only, for older trucks",
+    "sources": [
+      "https://www.ford-trucks.com/forums/1418783-7-3l-pids-for-2016-torque-pro-and-others.html"
+    ],
+    "note": "Only useful where 221674 gives nothing. A Ford manual copy calls it a voltage."
+  },
+  "iat_sensor": {
+    "description": "Intake air temperature, older trucks",
+    "request": "22114A",
+    "bytes": 2,
+    "scale": -0.00314,
+    "offset": 193.34,
+    "unit": "F",
+    "low": -40,
+    "high": 300,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "One forum post, asking whether it works",
+    "sources": [
+      "https://www.ford-trucks.com/forums/1322163-updated-torque-pids-14.html",
+      "https://carloop.github.io/community/documents/200304PIDs.pdf"
+    ],
+    "note": "Only useful if 010F gives nothing. A Ford manual copy calls it a voltage."
+  },
+  "fuel_level": {
+    "description": "Fuel level",
+    "request": "2216C1",
+    "bytes": 2,
+    "scale": 0.3048780487804878,
+    "offset": 0,
+    "unit": "%",
+    "low": 0,
+    "high": 110,
+    "stability": "S0",
+    "accuracy": "-",
+    "evidence": "Forum list for other Fords; named in a Ford manual copy",
+    "sources": [
+      "https://www.ford-trucks.com/forums/1073405-torque-app-ford-extended-pids.html",
+      "https://carloop.github.io/community/documents/200304PIDs.pdf"
+    ],
+    "note": "Long shot: this PCM may not know the fuel level."
   }
 }

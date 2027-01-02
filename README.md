@@ -13,6 +13,7 @@ it is safe. As published, it refuses real serial ports.**
 - [USAGE.md](docs/USAGE.md): how to run it, parameters and output
 - [RISK.md](docs/RISK.md): read before connecting it to any vehicle
 - [PIDS.md](docs/PIDS.md): the library of requests and formulas, and how to approve one
+- [VALIDATION.md](docs/VALIDATION.md): how readings are checked on a truck, and results so far
 - [ENGINE.md](docs/ENGINE.md): how engine starts and stops are worked out
 - [DESIGN.md](docs/DESIGN.md): how it works
 - [SOURCES.md](docs/SOURCES.md): the adapter commands, the read service and the header

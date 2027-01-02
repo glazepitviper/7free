@@ -3,8 +3,9 @@
 A read-only OBD logger for the 2002 Ford F-250 with the 7.3L diesel. Later,
 perhaps, an in-cab display.
 
-**Status: works against a simulated adapter only. It has never been connected to a
-vehicle, and refuses real serial ports.**
+**Status: in development. A first version has logged one truck, parked and on one
+drive, with no trouble seen. That is one vehicle and a few engine starts, not proof that
+it is safe. As published, it refuses real serial ports.**
 
 "Read-only" means that the program can send a truck only the exact requests listed in
 `allowlist.py`. See:

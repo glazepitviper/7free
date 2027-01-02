@@ -353,12 +353,22 @@ class Decoding(Case):
                 "pulse_width": 2, "mass_fuel": 20, "volume_fuel": 25,
                 "manifold_temp": 86, "pcm_voltage": 14, "coolant_raw": 126,
                 "pedal_volts_raw": 291, "trans_temp_sensor": 153.998,
-                "iat_sensor": 90.448, "fuel_level": 50}
+                "iat_sensor": 90.448, "fuel_level": 50.196,
+                "output_speed": 2000, "line_pressure": 20, "pedal_ford": 50.196}
         self.assertEqual(set(want), {"battery", *sf.load_library()})
         for name in want:
             spec = self.spec(name)
             reply = f"\r{answer_for(spec.command)}\r\r"
             self.assertAlmostEqual(sf.decode(spec, reply), want[spec.name], 2)
+
+    def test_a_full_scale_percentage_is_believed(self):
+        """A floored pedal is 255: rounding must not push it past 100."""
+        for name, (spec, _) in sf.load_library().items():
+            if spec.unit == "%" and spec.size == 1:
+                with self.subTest(name):
+                    reply = frame(spec.command, "FF")
+                    self.assertAlmostEqual(sf.decode(spec, reply),
+                                           255 * spec.scale, 2)
 
     def test_a_captured_rpm_reply(self):
         """Posted on a Ford Explorer forum, and its checksum is right:

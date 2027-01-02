@@ -20,7 +20,7 @@ SYNTHETIC = {
     "ATRV": "12.6V",
     "2211B3": "08",      # gear 4
     "2211B8": "0014",    # slip 5 rpm
-    "2211B0": "7FFF",    # TCC command 100 %
+    "2211B0": "FF",      # TCC command 100 %
     "221674": "05A0",    # trans 180 F
     "221310": "32C8",    # oil 90 C
     "221446": "036D",    # ICP 499.89 psi
@@ -41,7 +41,10 @@ SYNTHETIC = {
     "221340": "0123",    # pedal sensor, raw 291
     "2211BD": "4000",    # trans, older trucks, 153.998 F
     "22114A": "8000",    # intake air, older trucks, 90.448 F
-    "2216C1": "00A4",    # fuel level 50 %
+    "2216C1": "80",      # fuel level 50.196 %
+    "2211B5": "1F40",    # output shaft 2000 rpm
+    "2211C0": "33",      # line pressure command 20 %
+    "2209D4": "80",      # pedal, Ford request, 50.196 %
 }
 SETUP = {"ATZ": "\rELM327 v1.5", "ATM0": "OK", "ATTP1": "OK", "ATH1": "OK",
          "ATSHC410F1": "OK"}

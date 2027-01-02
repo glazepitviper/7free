@@ -36,8 +36,8 @@ order. Each must be clean before the next is approved.
 | Set | Requests | Why in this stage |
 |---|---|---|
 | `stage1` | rpm, speed, pedal, iat, tcc_command | Most wanted. All but the last are standard OBD-II |
-| `stage2` | pulse_width, mass_fuel, volume_fuel, manifold_temp, pcm_voltage, coolant_raw | Published for this engine, or reported by its owners |
-| `stage3` | pedal_volts_raw, trans_temp_sensor, iat_sensor, fuel_level | Long shots and fallbacks. Skip any that an earlier stage made needless |
+| `stage2` | pulse_width, mass_fuel, volume_fuel, manifold_temp, pcm_voltage, coolant_raw, output_speed, line_pressure | Published for this engine, or reported by its owners |
+| `stage3` | pedal_volts_raw, trans_temp_sensor, iat_sensor, fuel_level, pedal_ford | Long shots and fallbacks. Skip any that an earlier stage made needless |
 
 For each stage:
 
@@ -87,8 +87,11 @@ parked over several runs, one drive of 34 min, 2 engine starts while logging.
 These are on the lists that were searched, but are for parts that a 7.3L does not have or
 for other modules: FICM voltages (`2209CE`, `2209CF`, `2209D0`), variable turbo (`22096D`),
 fan speed (`22099F`), converter torque (`2209CB`), injection timing (`2209CC`), fuel pump duty
-(`221672`), misfire counters (`22160E` to `221617`), 6.0L ICP volts (`2216AD`) and ABS wheel speeds
-(`223987`).
+(`221672`), misfire counters (`22160E` to `221617`), 6.0L ICP volts (`2216AD`), ABS readings (`223987`,
+`223A51`, `223201`), throttle plate (`22091A`, `22093C`), cylinder head temperature (`221624`, `221685`),
+knock (`220404`), tank pressure (`221639`) and tyre pressures (`222813` to `222816`). Also left
+out: gear ratio (`22163B`), because gear already answers; second intake sensors (`2216A8`, `2203CA`), because
+manifold_temp is published for this engine; and `221E1C`, another Ford's transmission temperature.
 
 Boost, exhaust gauge pressure and the difference between them need no request.
 `check_log.py` works them out from map, baro and ebp.

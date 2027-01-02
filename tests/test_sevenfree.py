@@ -26,11 +26,13 @@ HERE = Path(__file__).resolve().parent
 LOGGER = Path(os.environ.get("SEVENFREE", HERE.parent / "sevenfree.py"))
 sys.path.insert(0, str(LOGGER.parent))
 import approve  # noqa: E402
+import bench_latency  # noqa: E402
 import engine  # noqa: E402
 import sevenfree as sf  # noqa: E402
 
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json", "engine.py", "check_log.py")
+           "sets.json", "engine.py", "check_log.py",
+           "bench_latency.py")
 EXPECTED = sf.ALLOWLIST
 # Written out by hand, on purpose: these never change when a PID is approved.
 ADAPTER = {"ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1", "ATRV"}
@@ -403,6 +405,45 @@ class Decoding(Case):
                 spec = self.spec(row["name"])
                 value = sf.decode(spec, frame(spec.command, row["data_hex"]))
                 self.assertAlmostEqual(value, float(row["value"]), 2, str(row))
+
+
+class Latency(Case):
+    def bench(self, port):
+        self.out.mkdir(exist_ok=True)
+        return subprocess.run(
+            [sys.executable, str(LOGGER.parent / "bench_latency.py"), port],
+            cwd=self.out, capture_output=True, text=True, timeout=30)
+
+    def test_it_sends_only_adapter_commands(self):
+        fake = AnsweringAdapter()
+        self.addCleanup(fake.stop)
+        fake.start()
+        done = self.bench(fake.path)
+        fake.stop()
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.raw_sent(), fake.received)
+        sent = fake.received.decode("ascii").split("\r")[:-1]
+        self.assertEqual(sent[:5], list(sf.SETUP))
+        self.assertEqual(set(sent[5:]), {"ATRV"})
+        self.assertGreaterEqual(len(sent), 5 + bench_latency.ROUNDS)
+        self.assertIn("as found", done.stdout)
+
+    @unittest.skipIf((LOGGER.parent / "ACCEPT_RISK.txt").exists(),
+                     "this copy has accepted the risk")
+    def test_real_ports_need_acceptance(self):
+        for port in ABSENT_PORTS:
+            self.assertIn("REFUSED", self.bench(port).stderr)
+        self.assertFalse((self.out / "logs").exists())
+
+    def test_apple_driver_is_given_milliseconds(self):
+        port = mock.Mock()
+        with (mock.patch.object(bench_latency.sys, "platform", "darwin"),
+              mock.patch.object(bench_latency.fcntl, "ioctl") as ioctl):
+            self.assertIsNone(bench_latency.set_latency(port, 1))
+            self.assertEqual(ioctl.call_args.args[1], 0x80085400)
+            self.assertEqual(ioctl.call_args.args[2], (1).to_bytes(8, sys.byteorder))
+            ioctl.side_effect = OSError("no")
+            self.assertEqual(bench_latency.set_latency(port, 1), "no")
 
 
 class Library(Case):

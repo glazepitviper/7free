@@ -14,7 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROGRAM = ("sevenfree.py", "allowlist.py", "approve.py", "pids.json",
-           "sets.json", "engine.py", "check_log.py")
+           "sets.json", "engine.py", "check_log.py",
+           "bench_latency.py")
 SOURCE = {name: (HERE.parent / name).read_text() for name in PROGRAM}
 
 SABOTAGE = {
@@ -143,6 +144,9 @@ SABOTAGE = {
         "Sessions.test_only_an_exact_and_current_acceptance_counts",
         'return lines == [ACCEPTED, f"Allowlist: {SEAL}"]',
         "return lines[:1] == [ACCEPTED]"),
+    "real ports allowed in the latency test": (
+        "Latency.test_real_ports_need_acceptance",
+        "if not sf.is_simulated(name) and not sf.risk_accepted():", "if False:"),
     "checksum ignored": (
         "Decoding.test_every_single_bit_error_is_caught",
         "if crc_j1850(frame[:-1]) != frame[-1]:", "if False:"),

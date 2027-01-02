@@ -101,6 +101,14 @@ Then, in the other terminal:
 .venv/bin/python sevenfree.py /dev/pts/2 --cycles 3
 ```
 
+## Timing the USB link
+
+`bench_latency.py PORT` measures whether the computer's low-latency setting speeds up
+the adapter. **Unplug the adapter from the vehicle first**: it needs only USB. It sends
+adapter commands only, and needs [RISK.md](RISK.md) like any real port. On macOS the port is
+named like `/dev/cu.usbserial-...`. The logger itself does not use the setting yet: faster replies mean more
+requests per second than has been tried on a truck.
+
 ## What a run does
 
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,

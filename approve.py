@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Approve or revoke requests. This is the only program that writes allowlist.py.
+"""Approve or revoke requests for the truck. This is the only program that writes allowlist.py.
 
     approve.py                   list the library and what is approved
     approve.py NAME              approve the request of one pids.json entry
     approve.py --revoke REQUEST  take a request off the list
 
-It never opens a serial port. See docs/PIDS.md.
+Simulation needs no approval. It never opens a serial port. See docs/PIDS.md.
 """
 import argparse
 import os
@@ -44,7 +44,7 @@ def render(entries, names):
         note = f"  # {names[command]}" if command in names else ""
         lines.append(f'    ("{header}", "{command}"),{note}\n')
     return ('# SPDX-License-Identifier: GPL-3.0-only\n'
-            '"""Everything the logger may send, as (header, command).\n\n'
+            '"""Everything the logger may send to a truck, as (header, command).\n\n'
             'Written by approve.py. Do not edit by hand: the logger refuses to '
             'start if\nthe entries do not match SEAL. Header "" is for the '
             'adapter itself.\n"""\n'
@@ -71,6 +71,7 @@ def approve(name, library, allowed, ask=input):
     print(f"  {'status':12} {state}")
     if state != "not approved":
         sys.exit(0 if state == "approved" else f"REFUSED: {state}")
+    print("This lets the logger send it to a REAL TRUCK.")
     print("This is a read. That does not prove this PCM takes it calmly.")
     if spec.header != sf.FORD:
         print(f"It also needs the adapter command ATSH{spec.header}.")

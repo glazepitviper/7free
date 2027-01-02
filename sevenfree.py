@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """7free: read-only OBD logger for a 2002 Ford 7.3L diesel. See docs/DESIGN.md.
 
-Everything this program can send is in allowlist.py. Only Link.send() writes to
-the port. pids.json describes requests; it cannot permit them.
+Everything this program can send to a truck is in allowlist.py. Only Link.send()
+writes to the port. pids.json describes requests; it cannot permit them. In
+simulation any known read may be sent: see may_send().
 """
 import argparse
 import csv
@@ -21,8 +22,8 @@ import serial
 import engine
 from allowlist import ALLOWLIST, SEAL
 
-# While False, only pseudo-terminals (the fake adapter) can be opened. Changing
-# this needs the owner's approval of every vehicle request below.
+# While False, only pseudo-terminals (the fake adapter) can be opened. When True,
+# a real port can still be sent only what is in ALLOWLIST.
 TRUCK_APPROVED = False
 
 FORD = "C410F1"     # header for Ford reads, service 22
@@ -70,6 +71,18 @@ def can_only_read(header, command):
     if (header, command) in GENERIC_READS:
         return True
     return header == FORD and bool(re.fullmatch("22[0-9A-F]{4}", command))
+
+
+def is_simulated(path):
+    """True only for a pseudo-terminal. Anything unclear counts as a truck."""
+    return type(path) is str and os.path.realpath(path).startswith("/dev/pts/")
+
+
+def may_send(header, command, simulated):
+    """A simulation takes any known read, a truck only what was approved. For
+    choosing PIDs: send() makes the same checks itself."""
+    return (can_only_read(header, command)
+            and (simulated or (header, command) in ALLOWLIST))
 
 
 def header_for(command):
@@ -139,9 +152,9 @@ def load_set(name, path=SETS):
     return names
 
 
-def choose(library, names):
-    """Return the Specs to read, battery first. This only narrows what is
-    already approved: a name that is not approved stops the run."""
+def choose(library, names, simulated):
+    """Return the Specs to read, battery first. This only narrows what may be
+    sent: a name that may not be sent stops the run."""
     if not names or len(set(names)) != len(names):
         raise LibraryError("name each PID once, and at least one")
     chosen = [BATTERY]
@@ -151,7 +164,7 @@ def choose(library, names):
         if name not in library:
             raise LibraryError(f"{name!r} is not in pids.json")
         spec = library[name][0]
-        if (spec.header, spec.command) not in ALLOWLIST:
+        if not may_send(spec.header, spec.command, simulated):
             raise LibraryError(f"{name}: {spec.command} is not approved")
         chosen.append(spec)
     return chosen
@@ -176,6 +189,7 @@ class Link:
     def __init__(self, port, raw):
         self.port = port
         self.raw = raw
+        self.simulated = is_simulated(getattr(port, "port", None))
         self.header = ""     # vehicle header the adapter has confirmed
         self.ready = False   # True only after a prompt
         self.dead = False    # latched by any failure
@@ -186,10 +200,10 @@ class Link:
         raise Fatal(why)
 
     def send(self, header, command):
-        """Send one allowlisted command. Return the reply text, or fail."""
+        """Send one permitted command. Return the reply text, or fail."""
         if type(header) is not str or type(command) is not str:
             self.fail("REFUSED: not plain text")
-        if (header, command) not in ALLOWLIST:
+        if not self.simulated and (header, command) not in ALLOWLIST:
             self.fail(f"REFUSED: {(header[:40], command[:40])!r}")
         if not can_only_read(header, command):
             self.fail(f"REFUSED: not a known read: {(header, command)!r}")
@@ -384,8 +398,8 @@ def main():
                        help="read only the entries in this set of sets.json")
     args = parser.parse_args()
 
-    if not TRUCK_APPROVED and not os.path.realpath(args.port).startswith(
-            "/dev/pts/"):
+    simulated = is_simulated(args.port)
+    if not TRUCK_APPROVED and not simulated:
         sys.exit("REFUSED: real serial ports are not approved yet")
 
     if fingerprint(ALLOWLIST) != SEAL:
@@ -396,14 +410,14 @@ def main():
             names = load_set(args.set)
         elif args.pids is not None:
             names = args.pids.split(",")
-        else:  # everything approved
+        else:  # everything that may be sent
             names = ["battery"]
             for spec, _ in library.values():
-                if (spec.header, spec.command) in ALLOWLIST:
+                if may_send(spec.header, spec.command, simulated):
                     names.append(spec.name)
                 else:
                     print(f"Skipping {spec.name}: {spec.command} is not approved")
-        specs = choose(library, names)
+        specs = choose(library, names, simulated)
     except LibraryError as error:
         sys.exit(f"REFUSED: {error}")
     print("Reading:", ", ".join(spec.name for spec in specs))

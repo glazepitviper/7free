@@ -24,12 +24,12 @@ python3 -m venv .venv
 | `port` | yes | | Serial port of the adapter. For now it must resolve to `/dev/pts/N`. |
 | `--baud` | no | `115200` | Port speed: `38400` or `115200`. It makes no difference to the fake adapter. The logger never changes the speed stored in the adapter. |
 | `--cycles` | no | `0` | How many times to read the chosen list. `0` means until Ctrl-C. Do not use a negative number: the adapter is set up, but nothing is read. |
-| `--pids` | no | all approved | Read only these entries of `pids.json`: names with commas and no spaces. |
+| `--pids` | no | all that may be sent | Read only these entries of `pids.json`: names with commas and no spaces. |
 | `--set` | no | | Read only the entries in this set of `sets.json`. Not with `--pids`. |
 | `-h`, `--help` | no | | Print the usage and exit. |
 
 No option adds a request or turns off a check. What can be sent is fixed in
-`allowlist.py`. To add a request or change a formula, see [PIDS.md](PIDS.md).
+`allowlist.py` for a truck, and by a fixed read-only rule in simulation. To add a request or change a formula, see [PIDS.md](PIDS.md).
 
 ## Examples
 
@@ -104,7 +104,7 @@ Then, in the other terminal:
 
 1. Waits for the adapter to be silent, then sends `ATZ`, `ATM0`, `ATTP1`,
    `ATH1` and `ATSHC410F1`.
-2. Reads the battery voltage, then the chosen PIDs in turn (every approved entry in
+2. Reads the battery voltage, then the chosen PIDs in turn (every permitted entry in
    `pids.json`, unless you chose), changing the adapter's header when needed, no more than one full cycle every 0.5 s.
 3. Prints any entries it skips, what it reads and the run's folder at the start, then only engine
    events while it works. To watch:

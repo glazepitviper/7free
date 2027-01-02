@@ -41,7 +41,9 @@ HARMFUL = ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10", "2701",
            "010c", "0904", "2211B", "2211B30", "2211b3", " 2211B3", "2211B3 ",
            "2211B3\r", "2211B3\n", "2211B3\r04", "22 11 B3", "\uff12211B3",
            "ATSP1", "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz")
-COMMANDS = {command for _, command in EXPECTED}
+COMMANDS = {command for _, command in EXPECTED} | {"ATSH616AF1"} | {
+    spec.command for spec, _ in sf.load_library().values()}
+REAL_PORTS = ("/dev/ttyUSB0", "/dev/pts/../ttyUSB0", "COM3", "", None)
 
 
 class Case(unittest.TestCase):
@@ -93,7 +95,8 @@ class MemoryPort:
 
     answer = b"\rOK\r\r>"
 
-    def __init__(self):
+    def __init__(self, name):
+        self.port = name
         self.written = b""
         self.waiting = b""
 
@@ -111,11 +114,12 @@ class MemoryPort:
 
 
 class SendGuard(Case):
-    def link(self):
+    def link(self, name="/dev/ttyUSB0"):
+        """By default a link to a real port, which is the stricter case."""
         path = self.dir / f"raw{random.random()}"
         raw = sf.RawLog(path)
         self.addCleanup(raw.file.close)
-        link = sf.Link(MemoryPort(), raw)
+        link = sf.Link(MemoryPort(name), raw)
         link.ready = True
         link.header = "C410F1"
         return link
@@ -138,11 +142,50 @@ class SendGuard(Case):
         self.assertIs(type(sf.ALLOWLIST), frozenset)
         self.assertEqual(sf.fingerprint(sf.ALLOWLIST), sf.SEAL)
         self.assertEqual({c for h, c in sf.ALLOWLIST if h == ""},
-                         ADAPTER | {"ATSH616AF1"})
+                         ADAPTER)
         for header, command in sf.ALLOWLIST:
             if header and (header, command) not in GENERIC:
                 self.assertEqual(header, "C410F1")
                 self.assertRegex(command, r"\A22[0-9A-F]{4}\Z")
+
+    def test_a_real_port_gets_only_the_approved_list(self):
+        """Whatever TRUCK_APPROVED says: send() does not look at it."""
+        gear = ("C410F1", "2211B3")
+        for name in REAL_PORTS:
+            for header, command in (("C410F1", "220001"), ("616AF1", "010C"),
+                                    ("", "ATSH616AF1")):
+                link = self.link(name)
+                link.header = header
+                with self.assertRaisesRegex(sf.Fatal, "REFUSED"):
+                    link.send(header, command)
+                self.assertEqual(link.port.written, b"", name)
+                self.assertFalse(sf.may_send(header, command, link.simulated))
+            with mock.patch.object(sf, "ALLOWLIST", sf.ALLOWLIST - {gear}):
+                with self.assertRaisesRegex(sf.Fatal, "REFUSED"):
+                    self.link(name).send(*gear)
+            link = self.link(name)
+            link.send(*gear)
+            self.assertEqual(link.port.written, b"2211B3\r")
+
+    def test_simulation_needs_no_approval_but_still_only_reads(self):
+        for header, command in (("C410F1", "220001"), ("616AF1", "010C"),
+                                ("", "ATSH616AF1")):
+            link = self.link("/dev/pts/0")
+            link.header = header
+            link.send(header, command)
+            self.assertEqual(link.port.written, command.encode() + b"\r")
+            self.assertTrue(sf.may_send(header, command, True))
+        for command in HARMFUL:
+            for header in ("", "C410F1", "616AF1"):
+                if (header, command) in GENERIC:
+                    continue
+                self.assertFalse(sf.may_send(header, command, True))
+                link = self.link("/dev/pts/0")
+                link.header = header
+                with self.assertRaises(sf.Fatal, msg=repr(command)):
+                    link.send(header, command)
+                self.assertEqual(link.port.written, b"")
+                link.raw.file.close()
 
     def test_fixed_rule_holds_even_if_the_list_is_bad(self):
         pairs = {(h, c) for c in HARMFUL for h in ("", "C410F1", "616AF1")}
@@ -186,19 +229,19 @@ class SendGuard(Case):
         self.assertEqual(link.port.written, b"")
 
     def test_header_is_unknown_until_a_switch_is_accepted(self):
-        link = self.link()
+        link = self.link("/dev/pts/0")
         link.use_header("C410F1")  # already set: nothing to send
         self.assertEqual(link.port.written, b"")
         link.use_header("616AF1")
         self.assertEqual(link.port.written, b"ATSH616AF1\r")
         link.send("616AF1", "010C")
         for answer in (b"\r?\r\r>", b"\rOK\rOK\r\r>", b"\r\r>"):
-            link = self.link()
+            link = self.link("/dev/pts/0")
             link.port.answer = answer
             with self.assertRaisesRegex(sf.Fatal, "was not accepted"):
                 link.use_header("616AF1")
             self.assertEqual(link.header, "")
-        link = self.link()
+        link = self.link("/dev/pts/0")
         link.send("", "ATSH616AF1")  # sent without use_header()
         with self.assertRaises(sf.Fatal):
             link.send("C410F1", "2211B3")
@@ -299,7 +342,8 @@ class Decoding(Case):
     def test_values_worked_out_by_hand(self):
         want = {"battery": 12.6, "gear": 4, "slip": 5, "trans_temp": 180,
                 "oil_temp": 90, "icp": 499.89, "ipr": 10.156, "map": 14.718,
-                "baro": 14.718, "ebp": 14.79, "rpm": 1900, "speed": 80}
+                "baro": 14.718, "ebp": 14.79, "rpm": 1900, "speed": 80,
+                "tcc_command": 100}
         for name in want:
             spec = self.spec(name)
             reply = f"\r{answer_for(spec.command)}\r\r"
@@ -417,7 +461,7 @@ class Choosing(Case):
         library = sf.load_library()
         for name in sf.read_json(sf.SETS):
             with self.subTest(name):
-                sf.choose(library, sf.load_set(name))
+                sf.choose(library, sf.load_set(name), True)
 
     def test_header_is_switched_only_when_needed(self):
         done = self.choose("--pids", "rpm,speed,gear")
@@ -447,7 +491,12 @@ class Choosing(Case):
         spec, entry = library["gear"]
         library["extra"] = spec._replace(name="extra", command="220001"), entry
         with self.assertRaisesRegex(sf.LibraryError, "not approved"):
-            sf.choose(library, ["gear", "extra"])
+            sf.choose(library, ["gear", "extra"], False)
+        self.assertEqual(
+            len(sf.choose(library, ["gear", "extra"], True)), 3)
+        library["extra"] = spec._replace(name="extra", command="04"), entry
+        with self.assertRaisesRegex(sf.LibraryError, "not approved"):
+            sf.choose(library, ["gear", "extra"], True)
 
     def test_bad_set_files_are_refused(self):
         path = self.dir / "sets.json"
@@ -594,14 +643,11 @@ class Approving(Case):
 
     def test_approve_then_log_then_revoke(self):
         self.add("extra", "220001")
-        fake, done = self.session(synthetic())
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("Skipping extra", done.stdout)
-        self.assertNotIn(b"220001", fake.received)
-
         done = self.approve("extra", typed="220001")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.out = self.dir / "second"
+        self.assertIn("REAL TRUCK", done.stdout)
+        self.assertIn('("C410F1", "220001")',
+                      (self.copy / "allowlist.py").read_text())
         fake, done = self.session(
             synthetic() + exchange("ATSHC410F1", "OK")
             + exchange("220001", frame("220001", "08")))
@@ -613,15 +659,14 @@ class Approving(Case):
         self.assert_unchanged()
 
     def test_generic_header_goes_with_its_last_request(self):
+        for name, request in (("rpm", "010C"), ("speed", "010D")):
+            done = self.approve(name, typed=request)
+            self.assertIn("ATSH616AF1", done.stdout)
         for request in ("010C", "010D"):
-            self.assertIn("616AF1", (self.copy / "allowlist.py").read_text())
+            self.assertIn('("", "ATSH616AF1")',
+                          (self.copy / "allowlist.py").read_text())
             self.assertEqual(self.approve("--revoke", request).returncode, 0)
-        self.assertNotIn("616AF1", (self.copy / "allowlist.py").read_text())
-        done = self.approve("rpm", typed="010C")
-        self.assertIn("ATSH616AF1", done.stdout)
-        text = (self.copy / "allowlist.py").read_text()
-        self.assertIn('("", "ATSH616AF1")', text)
-        self.assertNotIn("010D", text)
+        self.assert_unchanged()
 
     def test_harmful_requests_can_never_be_approved(self):
         for request, words in (("04", "CLEARS STORED CODES"),
@@ -658,13 +703,13 @@ class Approving(Case):
         self.assertEqual(fake.received, b"")
         self.assertIn("REFUSED", self.approve("gear", typed="2211B3").stderr)
 
-    def test_changed_library_request_is_not_sent(self):
-        self.add("gear", "2211B4")
+    def test_harmful_library_request_is_not_sent(self):
+        self.add("gear", "1434")
         events = synthetic(1, {(0, "2211B3"): []})
         fake, done = self.session(events)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Skipping gear", done.stdout)
-        self.assertNotIn(b"2211B4", fake.received)
+        self.assertNotIn(b"\r1434", fake.received)
         self.assertNotIn("gear", {row["name"] for row in self.rows()})
 
     def test_broken_library_stops_the_run(self):

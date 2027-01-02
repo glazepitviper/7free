@@ -14,15 +14,15 @@ controlling what gets sent.
 
 The logger is one Python file, kept simple, one thread, one dependency (pyserial,
 pinned by hash). No network code or plugins. `pids.json` describes requests and
-formulas; `allowlist.py` says what may be sent. See [PIDS.md](PIDS.md).
+formulas; `allowlist.py` says what may be sent to a truck. See [PIDS.md](PIDS.md).
 
 ## The send path
 
 `send(header, command)` is the only function that writes to the port.
 
-1. **Exact match, and a fixed rule.** The pair must be in the constant table in
-   `allowlist.py`. No prefixes or case changes. An empty command never matches.
-   Whatever that table says, a vehicle request must also be service `22` (read)
+1. **Exact match, and a fixed rule.** Unless the port is a pseudo-terminal (the fake
+   adapter), the pair must be in the constant table in `allowlist.py`. No prefixes or
+   case changes. Whatever that table says, and in simulation too, a vehicle request must also be service `22` (read)
    with one identifier, or exactly `010C` or `010D` (engine and road speed).
 2. **Header check.** The adapter must have confirmed that header. A read cannot
    go out under the wrong one. When the header is changed, the old one stops
@@ -56,7 +56,7 @@ Setup, in this order:
 | `ATH1` | Show header and checksum in replies |
 | `ATSHC410F1` | Header for Ford reads |
 
-Polling: `ATRV` (voltage at the adapter), then each approved entry in `pids.json`,
+Polling: `ATRV` (voltage at the adapter), then each entry in `pids.json` that may be sent,
 or those chosen with `--pids` or `--set`. The header is `C410F1`, or `616AF1` for
 `010C` and `010D`. `ATSH616AF1` and `ATSHC410F1` switch between them, only when the
 next request needs it. The whole list is polled at most twice a second.

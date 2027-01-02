@@ -43,6 +43,9 @@ HARMFUL = ("", "\r", " ", "04", "14", "1434", "11B3", "11", "10", "2701",
            "ATSP1", "ATSP0", "ATPP00SV00", "ATMA", "ATSD00", "atz")
 COMMANDS = {command for _, command in EXPECTED} | {"ATSH616AF1"} | {
     spec.command for spec, _ in sf.load_library().values()}
+# Names that cannot exist: a sabotaged copy must never find a real adapter here.
+ABSENT_PORTS = ("/dev/ttyUSB999", "/dev/ttyACM999", "/dev/ttyS999",
+                "/dev/pts/../ttyUSB999", "COM999", "socket://127.0.0.1:1")
 REAL_PORTS = ("/dev/ttyUSB0", "/dev/pts/../ttyUSB0", "COM3", "", None)
 
 
@@ -149,7 +152,7 @@ class SendGuard(Case):
                 self.assertRegex(command, r"\A22[0-9A-F]{4}\Z")
 
     def test_a_real_port_gets_only_the_approved_list(self):
-        """Whatever TRUCK_APPROVED says: send() does not look at it."""
+        """Whether or not the risk was accepted: send() does not look at that."""
         gear = ("C410F1", "2211B3")
         for name in REAL_PORTS:
             for header, command in (("C410F1", "220001"), ("616AF1", "010C"),
@@ -858,13 +861,44 @@ class Sessions(Case):
                     self.assertEqual(len(row), 7)
 
     def test_real_serial_ports_are_refused(self):
-        for port in ("/dev/ttyUSB0", "/dev/ttyACM0", "/dev/ttyS0",
-                     "/dev/pts/../ttyUSB0", "COM3", "socket://127.0.0.1:1"):
-            done = subprocess.run(self.command(port, 1), cwd=self.out,
-                                  capture_output=True, text=True, timeout=20)
+        for port in ABSENT_PORTS:
+            done = self.try_real_port(port)
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("REFUSED", done.stderr)
             self.assertFalse((self.out / "logs").exists())
+
+    def try_real_port(self, port, acceptance=None):
+        """Run a copy, so that an ACCEPT_RISK.txt beside the real program is not used."""
+        copy = self.dir / "copy"
+        copy.mkdir(exist_ok=True)
+        for name in PROGRAM:
+            shutil.copy(LOGGER.parent / name, copy)
+        if acceptance is not None:
+            (copy / "ACCEPT_RISK.txt").write_bytes(acceptance)
+        self.out.mkdir(exist_ok=True)
+        return subprocess.run(
+            [sys.executable, str(copy / "sevenfree.py"), port, "--cycles", "1"],
+            cwd=self.out, capture_output=True, text=True, timeout=20)
+
+    def test_only_an_exact_and_current_acceptance_counts(self):
+        good = f"{sf.ACCEPTED}\nAllowlist: {sf.SEAL}\n"
+        for text in ("", "yes", sf.ACCEPTED, f"Allowlist: {sf.SEAL}",
+                     good.replace("I accept", "I do not accept"), good.lower(),
+                     good.replace(sf.SEAL, "0" * 64), good + "Not really.\n",
+                     good.replace(sf.SEAL, sf.SEAL[:-1]), "\xff\xfe"):
+            with self.subTest(text):
+                done = self.try_real_port(ABSENT_PORTS[0], text.encode("latin-1"))
+                self.assertIn("REFUSED", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+                self.assertFalse((self.out / "logs").exists())
+        # Accepted: it gets as far as opening the port, which does not exist.
+        done = self.try_real_port(ABSENT_PORTS[0], good.encode())
+        self.assertIn("STOPPED: port lost", done.stderr)
+        self.assertEqual(self.raw_sent(), b"")
+
+    def test_acceptance_is_never_published(self):
+        ignored = (HERE.parent / ".gitignore").read_text().splitlines()
+        self.assertIn("ACCEPT_RISK.txt", ignored)
 
     def test_old_logs_are_never_overwritten(self):
         """Even two runs started in the same millisecond."""

@@ -78,7 +78,7 @@ python3 approve.py --revoke 2211B8
 
 Then review `git diff allowlist.py` and commit it. Use `.venv/bin/python` in place of
 `python3` if pyserial is only installed there. Approval does not enable real serial
-ports: see `TRUCK_APPROVED` in [DESIGN.md](DESIGN.md).
+ports: see [RISK.md](RISK.md). It also changes the seal, so the risk must be accepted again.
 
 ## What stops a harmful request
 

@@ -1,7 +1,8 @@
 # Using sevenfree.py
 
-**Simulation only.** The logger refuses real serial ports. It opens
-pseudo-terminals (`/dev/pts/N`), such as the one the fake adapter provides.
+As published, the logger refuses real serial ports. It opens pseudo-terminals
+(`/dev/pts/N`), such as the one the fake adapter provides. For a real adapter, read
+[RISK.md](RISK.md) first.
 
 ## Set up (Linux)
 
@@ -21,7 +22,7 @@ python3 -m venv .venv
 
 | Parameter | Required | Default | What it does |
 |---|---|---|---|
-| `port` | yes | | Serial port of the adapter. For now it must resolve to `/dev/pts/N`. |
+| `port` | yes | | Serial port of the adapter. Anything that does not resolve to `/dev/pts/N` needs [RISK.md](RISK.md). |
 | `--baud` | no | `115200` | Port speed: `38400` or `115200`. It makes no difference to the fake adapter. The logger never changes the speed stored in the adapter. |
 | `--cycles` | no | `0` | How many times to read the chosen list. `0` means until Ctrl-C. Do not use a negative number: the adapter is set up, but nothing is read. |
 | `--pids` | no | all that may be sent | Read only these entries of `pids.json`: names with commas and no spaces. |
@@ -142,7 +143,7 @@ The vehicle requests, formulas and units are UNVERIFIED on a truck. See
 | What you see | Exit code | Meaning |
 |---|---|---|
 | nothing more | 0 | `--cycles` reached, or Ctrl-C |
-| `REFUSED: real serial ports are not approved yet` | 1 | `port` is not a pseudo-terminal |
+| `REFUSED: this is a real serial port ...` | 1 | `port` is not a pseudo-terminal, and there is no current `ACCEPT_RISK.txt` |
 | `STOPPED: ...` | 1 | A safety check failed, or the port was lost. The reason follows. |
 | `PermissionError` or `FileExistsError` traceback | 1 | The run's folder could not be created. Nothing was sent. |
 | `REFUSED: allowlist.py was changed ...` | 1 | Its entries do not match its seal. Nothing was sent. |

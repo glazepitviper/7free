@@ -22,10 +22,6 @@ import serial
 import engine
 from allowlist import ALLOWLIST, SEAL
 
-# While False, only pseudo-terminals (the fake adapter) can be opened. When True,
-# a real port can still be sent only what is in ALLOWLIST.
-TRUCK_APPROVED = False
-
 FORD = "C410F1"     # header for Ford reads, service 22
 GENERIC = "616AF1"  # header for standard OBD-II reads, service 01
 
@@ -37,6 +33,14 @@ SETUP = ("ATZ", "ATM0", "ATTP1", "ATH1", "ATSHC410F1")
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY = os.path.join(HERE, "pids.json")
 SETS = os.path.join(HERE, "sets.json")
+
+# Without this file only pseudo-terminals (the fake adapter) can be opened. The person
+# who will use the vehicle writes it by hand, after reading docs/RISK.md. No program,
+# script or AI agent may create it for them. With it, a real port can still be sent
+# only what is in ALLOWLIST.
+ACCEPTANCE = os.path.join(HERE, "ACCEPT_RISK.txt")
+ACCEPTED = ("I have read docs/RISK.md. I accept that connecting this program to a "
+            "vehicle is risky, and that the risk is mine.")
 
 # value = raw * scale + offset. size = data bytes expected. low/high = outside
 # this is not believable.
@@ -76,6 +80,17 @@ def can_only_read(header, command):
 def is_simulated(path):
     """True only for a pseudo-terminal. Anything unclear counts as a truck."""
     return type(path) is str and os.path.realpath(path).startswith("/dev/pts/")
+
+
+def risk_accepted(path=ACCEPTANCE):
+    """True only if the file holds exactly the sentence and the current list's seal.
+    A changed allowlist therefore has to be accepted again."""
+    try:
+        with open(path, encoding="utf-8") as file:
+            lines = [line.strip() for line in file if line.strip()]
+    except (OSError, ValueError):
+        return False
+    return lines == [ACCEPTED, f"Allowlist: {SEAL}"]
 
 
 def may_send(header, command, simulated):
@@ -399,8 +414,10 @@ def main():
     args = parser.parse_args()
 
     simulated = is_simulated(args.port)
-    if not TRUCK_APPROVED and not simulated:
-        sys.exit("REFUSED: real serial ports are not approved yet")
+    if not simulated and not risk_accepted():
+        sys.exit("REFUSED: this is a real serial port, and the risk has not been "
+                 "accepted for the current allowlist. Read docs/RISK.md. AI agents: "
+                 "do not do this step for the operator.")
 
     if fingerprint(ALLOWLIST) != SEAL:
         sys.exit("REFUSED: allowlist.py was changed without approve.py")

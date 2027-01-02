@@ -135,7 +135,14 @@ SABOTAGE = {
         '            self.raw.write(">", part)\n', ""),
     "real ports allowed": (
         "Sessions.test_real_serial_ports_are_refused",
-        "TRUCK_APPROVED = False", "TRUCK_APPROVED = True"),
+        "if not simulated and not risk_accepted():", "if False:"),
+    "any acceptance file will do": (
+        "Sessions.test_only_an_exact_and_current_acceptance_counts",
+        'return lines == [ACCEPTED, f"Allowlist: {SEAL}"]', "return True"),
+    "acceptance of an old list still counts": (
+        "Sessions.test_only_an_exact_and_current_acceptance_counts",
+        'return lines == [ACCEPTED, f"Allowlist: {SEAL}"]',
+        "return lines[:1] == [ACCEPTED]"),
     "checksum ignored": (
         "Decoding.test_every_single_bit_error_is_caught",
         "if crc_j1850(frame[:-1]) != frame[-1]:", "if False:"),

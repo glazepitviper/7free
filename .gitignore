@@ -5,5 +5,8 @@ logs/
 !tests/**/*.csv
 !tests/**/*.raw
 
+# Each person accepts the risk for themselves: docs/RISK.md
+ACCEPT_RISK.txt
+
 __pycache__/
 .venv/

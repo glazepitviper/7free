@@ -31,10 +31,9 @@ Splitting the list to find the cause comes later, and needs a code change.
 - [ ] The SX plugs straight into the truck, with no extension or splitter. Its
       pins are straight and clean. With a meter: 2 and 10 are not connected to
       each other or to 4, 5 or 16
-- [ ] All tests pass on this laptop, **before** the next item. One of them checks that
-      real ports are refused, so the suite fails afterwards
-- [ ] `TRUCK_APPROVED` set to `True` in this copy only. `git diff` shows that one line
-      and nothing else. Do not commit it
+- [ ] All tests pass on this laptop, with the adapter unplugged
+- [ ] `git status` shows no local changes to the program
+- [ ] [RISK.md](RISK.md) read, and `ACCEPT_RISK.txt` written for the current allowlist
 - [ ] Nothing else on the laptop talks to the adapter. On Linux,
       `systemctl is-active ModemManager` should not say `active`: it can send its own
       commands to serial devices

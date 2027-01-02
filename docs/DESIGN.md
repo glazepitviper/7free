@@ -62,9 +62,10 @@ or those chosen with `--pids` or `--set`. The header is `C410F1`, or `616AF1` fo
 next request needs it. The whole list is polled at most twice a second.
 Sources: [SOURCES.md](SOURCES.md) and `pids.json`.
 
-**Every vehicle request is unverified** and used only in simulation for now. A
-constant, `TRUCK_APPROVED = False`, makes the program refuse any port that is not
-a pseudo-terminal. Changing it takes a reviewed commit; there is no flag.
+**No vehicle request is fully verified.** As published, the program refuses any port
+that is not a pseudo-terminal until the person using it has written `ACCEPT_RISK.txt`
+by hand. There is no flag. The file is never published, and
+stops counting when the allowlist changes. See [RISK.md](RISK.md).
 
 Never to be added: clearing codes, actuator or self tests, memory writes,
 security access, downloads, module reset, or mode 09 (blamed by some owners for

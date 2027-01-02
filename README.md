@@ -11,6 +11,7 @@ it is safe. As published, it refuses real serial ports.**
 `allowlist.py`. See:
 
 - [USAGE.md](docs/USAGE.md): how to run it, parameters and output
+- [RISK.md](docs/RISK.md): read before connecting it to any vehicle
 - [PIDS.md](docs/PIDS.md): the library of requests and formulas, and how to approve one
 - [ENGINE.md](docs/ENGINE.md): how engine starts and stops are worked out
 - [DESIGN.md](docs/DESIGN.md): how it works
